@@ -163,3 +163,9 @@ shield count. Start the agent with `--no-obs` to turn it off.
 ## Add an effect
 
 See [docs/adding-an-effect.md](docs/adding-an-effect.md).
+
+## Licence
+
+Fazbotage is under GPL-3.0-or-later. Each copy and fork must keep this licence and publish its source. See [LICENSE](LICENSE).
+
+FNaF World belongs to Scott Cawthon. Fazbotage is not made by him, and it holds no file of the game.
