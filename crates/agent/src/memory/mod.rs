@@ -39,3 +39,9 @@ pub trait Memory: Send {
     fn exe_hash(&self) -> Result<String, MemError>;
 }
 
+/// Returns the SHA-256 of a file, in lowercase hex. The address file uses
+/// this hash of the game exe as the key of each build.
+pub fn hash_file(path: &std::path::Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    Ok(hex::encode(Sha256::digest(std::fs::read(path)?)))
+}

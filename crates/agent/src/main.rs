@@ -38,6 +38,7 @@ fn main() -> ExitCode {
     let result = match cmd {
         Command::Test { effect, config } => run_test(effect, &config),
         Command::Run { config } => run_agent(&config),
+        Command::Hash { exe, process } => run_hash(exe.as_deref(), &process),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -160,4 +161,28 @@ fn run_agent(config_path: &Path) -> Result<(), String> {
     let _ = engine_thread.join();
     drop(guard);
     Ok(())
+}
+
+fn run_hash(exe: Option<&Path>, process: &str) -> Result<(), String> {
+    let hash = match exe {
+        Some(path) => fazbotage_agent::memory::hash_file(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        None => hash_running(process)?,
+    };
+    println!("{hash}");
+    Ok(())
+}
+
+#[cfg(windows)]
+fn hash_running(process: &str) -> Result<String, String> {
+    use fazbotage_agent::memory::Memory;
+    use fazbotage_agent::memory::windows::ProcessMemory;
+    let mem = ProcessMemory::open_by_name(process)
+        .ok_or_else(|| format!("no running process named {process:?}"))?;
+    mem.exe_hash().map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+fn hash_running(_process: &str) -> Result<String, String> {
+    Err("on this system, give the exe file with --exe".into())
 }

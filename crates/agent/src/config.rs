@@ -116,6 +116,10 @@ struct Raw {
     jumpscare_image: PathBuf,
     #[serde(default = "default_sound")]
     jumpscare_sound: PathBuf,
+    #[serde(default = "default_process")]
+    game_process: String,
+    #[serde(default = "default_addresses")]
+    addresses: PathBuf,
 }
 
 fn default_killswitch() -> String {
@@ -130,6 +134,12 @@ fn default_image() -> PathBuf {
 fn default_sound() -> PathBuf {
     "assets/jumpscare.wav".into()
 }
+fn default_process() -> String {
+    "FNaF World.exe".into()
+}
+fn default_addresses() -> PathBuf {
+    "config/addresses.toml".into()
+}
 
 /// The checked agent configuration.
 #[derive(Debug, Clone)]
@@ -140,6 +150,10 @@ pub struct AgentConfig {
     pub game_window_title: String,
     pub jumpscare_image: PathBuf,
     pub jumpscare_sound: PathBuf,
+    /// The exe name of the game process.
+    pub game_process: String,
+    /// The address file for the memory effects.
+    pub addresses: PathBuf,
 }
 
 /// Parses and checks the configuration text.
@@ -153,6 +167,8 @@ pub fn load(text: &str) -> Result<AgentConfig, ConfigError> {
         game_window_title: raw.game_window_title,
         jumpscare_image: raw.jumpscare_image,
         jumpscare_sound: raw.jumpscare_sound,
+        game_process: raw.game_process,
+        addresses: raw.addresses,
     })
 }
 

@@ -28,6 +28,15 @@ pub enum Command {
         #[arg(long, default_value = "config/agent.toml")]
         config: PathBuf,
     },
+    /// Prints the SHA-256 of the game exe, for the address file.
+    Hash {
+        /// The exe file to hash. Without it, the agent hashes the running game.
+        #[arg(long)]
+        exe: Option<PathBuf>,
+        /// The exe name of the running game.
+        #[arg(long, default_value = "FNaF World.exe")]
+        process: String,
+    },
     /// Connects to the bot and runs the effects that it sends.
     Run {
         /// The configuration file.

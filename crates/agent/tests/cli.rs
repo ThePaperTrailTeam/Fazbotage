@@ -49,3 +49,27 @@ fn cli_parses_run() {
     let cmd = parse_args(["fazbotage-agent", "run"]).unwrap();
     assert!(matches!(cmd, Command::Run { .. }));
 }
+
+#[test]
+fn cli_parses_hash_with_exe() {
+    let cmd = parse_args(["fazbotage-agent", "hash", "--exe", "game.exe"]).unwrap();
+    let Command::Hash { exe, process } = cmd else {
+        panic!("expected the hash command");
+    };
+    assert_eq!(exe.unwrap().to_string_lossy(), "game.exe");
+    assert_eq!(process, "FNaF World.exe");
+}
+
+#[test]
+fn hash_file_is_sha256_hex() {
+    let dir = std::env::temp_dir().join(format!("fzb-hash-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("abc.bin");
+    std::fs::write(&p, b"abc").unwrap();
+    let h = fazbotage_agent::memory::hash_file(&p).unwrap();
+    assert_eq!(
+        h,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
