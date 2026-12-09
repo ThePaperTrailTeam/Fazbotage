@@ -46,7 +46,11 @@ struct FakeFactory {
 
 impl EffectFactory for FakeFactory {
     fn build(&self, req: &EffectRequest) -> Box<dyn Effect> {
-        Box::new(FakeEffect { id: req.id(), counts: self.counts.clone(), fail_check: self.fail_check })
+        Box::new(FakeEffect {
+            id: req.id(),
+            counts: self.counts.clone(),
+            fail_check: self.fail_check,
+        })
     }
 }
 
@@ -54,7 +58,10 @@ fn setup(fail_check: bool) -> (Runner, Arc<Counts>, FakeClock, Ctx) {
     let counts = Arc::new(Counts::default());
     let clock = FakeClock::new(1_000_000);
     let runner = Runner::new(
-        Box::new(FakeFactory { counts: counts.clone(), fail_check }),
+        Box::new(FakeFactory {
+            counts: counts.clone(),
+            fail_check,
+        }),
         Box::new(clock.clone()),
     );
     (runner, counts, clock, Ctx::default())
@@ -65,7 +72,10 @@ fn reverse(duration_s: u32) -> EffectRequest {
 }
 
 fn tv_static() -> EffectRequest {
-    EffectRequest::TvStatic(TvStatic { intensity: 1, duration_s: 5 })
+    EffectRequest::TvStatic(TvStatic {
+        intensity: 1,
+        duration_s: 5,
+    })
 }
 
 const FAR: u64 = u64::MAX;
@@ -73,7 +83,10 @@ const FAR: u64 = u64::MAX;
 #[test]
 fn applies_and_reverts_after_duration() {
     let (mut r, counts, clock, mut ctx) = setup(false);
-    assert_eq!(r.submit(1, reverse(10), FAR, &mut ctx), (ResultStatus::Applied, None));
+    assert_eq!(
+        r.submit(1, reverse(10), FAR, &mut ctx),
+        (ResultStatus::Applied, None)
+    );
     assert_eq!(counts.apply.load(Ordering::SeqCst), 1);
 
     clock.advance(9_999);
@@ -105,7 +118,10 @@ fn killswitch_off_allows_again() {
     let (mut r, _counts, _clock, mut ctx) = setup(false);
     r.set_killswitch(true, &mut ctx);
     r.set_killswitch(false, &mut ctx);
-    assert_eq!(r.submit(1, reverse(10), FAR, &mut ctx).0, ResultStatus::Applied);
+    assert_eq!(
+        r.submit(1, reverse(10), FAR, &mut ctx).0,
+        ResultStatus::Applied
+    );
 }
 
 #[test]
@@ -133,7 +149,10 @@ fn same_id_is_allowed_after_it_ends() {
     r.submit(1, reverse(5), FAR, &mut ctx);
     clock.advance(5_000);
     r.tick(&mut ctx);
-    assert_eq!(r.submit(2, reverse(5), FAR, &mut ctx).0, ResultStatus::Applied);
+    assert_eq!(
+        r.submit(2, reverse(5), FAR, &mut ctx).0,
+        ResultStatus::Applied
+    );
 }
 
 #[test]
@@ -169,5 +188,8 @@ fn effects_end_without_a_bot() {
 fn killswitch_check_comes_before_validation() {
     let (mut r, _counts, _clock, mut ctx) = setup(false);
     r.set_killswitch(true, &mut ctx);
-    assert_eq!(r.submit(1, reverse(0), FAR, &mut ctx).0, ResultStatus::Killswitch);
+    assert_eq!(
+        r.submit(1, reverse(0), FAR, &mut ctx).0,
+        ResultStatus::Killswitch
+    );
 }

@@ -10,7 +10,16 @@ fn text(url: &str, extra: &str) -> String {
 fn loads_minimal_config_with_defaults() {
     let cfg = load(&text("ws://127.0.0.1:7878", "")).unwrap();
     assert_eq!(cfg.bot_url, "ws://127.0.0.1:7878");
-    assert_eq!(cfg.killswitch_hotkey, Hotkey { ctrl: true, alt: true, shift: false, win: false, key: HotkeyKey::F(12) });
+    assert_eq!(
+        cfg.killswitch_hotkey,
+        Hotkey {
+            ctrl: true,
+            alt: true,
+            shift: false,
+            win: false,
+            key: HotkeyKey::F(12)
+        }
+    );
     assert_eq!(cfg.game_window_title, "FNaF World");
 }
 
@@ -40,8 +49,15 @@ fn rejects_non_websocket_scheme() {
 
 #[test]
 fn parses_hotkey_with_spaces() {
-    let cfg = load(&text("ws://127.0.0.1:7878", "killswitch_hotkey = \"Ctrl + Alt + F12\"")).unwrap();
-    assert_eq!(cfg.killswitch_hotkey, Hotkey::parse("Ctrl+Alt+F12").unwrap());
+    let cfg = load(&text(
+        "ws://127.0.0.1:7878",
+        "killswitch_hotkey = \"Ctrl + Alt + F12\"",
+    ))
+    .unwrap();
+    assert_eq!(
+        cfg.killswitch_hotkey,
+        Hotkey::parse("Ctrl+Alt+F12").unwrap()
+    );
 }
 
 #[test]

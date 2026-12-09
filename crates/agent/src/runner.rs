@@ -22,7 +22,12 @@ pub struct Runner {
 
 impl Runner {
     pub fn new(factory: Box<dyn EffectFactory>, clock: Box<dyn Clock>) -> Runner {
-        Runner { factory, clock, active: Vec::new(), killswitch: false }
+        Runner {
+            factory,
+            clock,
+            active: Vec::new(),
+            killswitch: false,
+        }
     }
 
     /// Tries to start one effect.
@@ -57,7 +62,11 @@ impl Runner {
             return (ResultStatus::InvalidState, Some(e.0));
         }
         let ends_at = now + req.duration().as_millis() as u64;
-        self.active.push(Active { req_id, effect, ends_at });
+        self.active.push(Active {
+            req_id,
+            effect,
+            ends_at,
+        });
         (ResultStatus::Applied, None)
     }
 

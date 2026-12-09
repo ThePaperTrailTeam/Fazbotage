@@ -55,12 +55,21 @@ impl Hotkey {
                     if key.is_some() {
                         return Err(err("it has more than one key"));
                     }
-                    key = Some(parse_key(p).ok_or_else(|| err("the key is not F1 to F24, A to Z or 0 to 9"))?);
+                    key = Some(
+                        parse_key(p)
+                            .ok_or_else(|| err("the key is not F1 to F24, A to Z or 0 to 9"))?,
+                    );
                 }
             }
         }
         let key = key.ok_or_else(|| err("it has no key"))?;
-        Ok(Hotkey { ctrl, alt, shift, win, key })
+        Ok(Hotkey {
+            ctrl,
+            alt,
+            shift,
+            win,
+            key,
+        })
     }
 }
 
@@ -77,7 +86,12 @@ fn parse_key(p: &str) -> Option<HotkeyKey> {
 
 impl fmt::Display for Hotkey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (on, name) in [(self.ctrl, "Ctrl+"), (self.alt, "Alt+"), (self.shift, "Shift+"), (self.win, "Win+")] {
+        for (on, name) in [
+            (self.ctrl, "Ctrl+"),
+            (self.alt, "Alt+"),
+            (self.shift, "Shift+"),
+            (self.win, "Win+"),
+        ] {
             if on {
                 f.write_str(name)?;
             }
