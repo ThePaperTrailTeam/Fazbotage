@@ -8,6 +8,7 @@ use crate::effects::overlay::SoundSink;
 use crate::input::KeySink;
 use crate::input::filter::InputFilter;
 use crate::overlay::OverlaySink;
+use crate::window_mover::WindowMover;
 
 /// The reason that an effect cannot start now.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -35,6 +36,8 @@ pub struct Ctx {
     pub overlay: Option<Box<dyn OverlaySink>>,
     /// Plays the jumpscare sound.
     pub sound: Option<Box<dyn SoundSink>>,
+    /// Moves the game window.
+    pub mover: Option<Box<dyn WindowMover>>,
 }
 
 /// One effect. The factory gives each effect its parameters.
@@ -46,6 +49,9 @@ pub trait Effect: Send {
     fn check(&self, ctx: &Ctx) -> Result<(), Reject>;
     fn apply(&mut self, ctx: &mut Ctx) -> Result<(), EffectError>;
     fn revert(&mut self, ctx: &mut Ctx);
+    /// Runs on each runner tick while the effect is active. `t_ms` is the
+    /// time since `apply`. Most effects do nothing here.
+    fn tick(&mut self, _ctx: &mut Ctx, _t_ms: u64) {}
 }
 
 /// Builds an effect from a request that passed `validate`.

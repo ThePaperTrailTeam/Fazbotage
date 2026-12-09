@@ -9,6 +9,7 @@ use crate::effect::{Ctx, Effect, EffectFactory, Reject};
 struct Active {
     req_id: u64,
     effect: Box<dyn Effect>,
+    started_at: u64,
     ends_at: u64,
 }
 
@@ -65,6 +66,7 @@ impl Runner {
         self.active.push(Active {
             req_id,
             effect,
+            started_at: now,
             ends_at,
         });
         (ResultStatus::Applied, None)
@@ -76,6 +78,10 @@ impl Runner {
         let mut ended = Vec::new();
         let mut i = 0;
         while i < self.active.len() {
+            if now < self.active[i].ends_at {
+                let a = &mut self.active[i];
+                a.effect.tick(ctx, now - a.started_at);
+            }
             if now >= self.active[i].ends_at {
                 let mut a = self.active.remove(i);
                 a.effect.revert(ctx);
