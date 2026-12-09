@@ -21,6 +21,7 @@ the screen, or the enemy gets full HP back.
 ![Rust](https://img.shields.io/badge/rust-1.100-b7410e?style=for-the-badge&logo=rust&logoColor=ffffff)
 ![SQLite](https://img.shields.io/badge/sqlite-storage-3a6e8f?style=for-the-badge&logo=sqlite&logoColor=ffffff)
 [![GPL-3.0 licence](https://img.shields.io/badge/gpl--3.0_licence-3a3f47?style=for-the-badge)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ThePaperTrailTeam/Fazbotage?style=for-the-badge&label=release&color=16181c)](https://github.com/ThePaperTrailTeam/Fazbotage/releases/latest)
 [![Ko-fi](https://img.shields.io/badge/ko--fi-support_this_project-f26a1b?style=for-the-badge&logo=ko-fi&logoColor=ffffff)](https://ko-fi.com/stivengjekaj)
 
 <p align="center">
@@ -39,10 +40,12 @@ the screen, or the enemy gets full HP back.
 ---
 
 > [!NOTE]
-> **Fazbotage is in development.** All the features are in the code, and
-> the 267 tests pass on macOS. The agent builds for Windows, but it has not
-> run on Windows yet. Expect faults in the keyboard hook, the overlay and the
-> memory effects until the first test on a real game PC.
+> **Version 1.0.0 is out.** Download it from the
+> [release page](https://github.com/ThePaperTrailTeam/Fazbotage/releases/latest).
+> The agent builds for Windows and its tests pass there, but it has not run
+> with FNaF World yet. Expect faults in the keyboard hook, the overlay and
+> the memory effects until the first test on a real game PC.
+> [CHANGELOG.md](CHANGELOG.md) lists the changes of each release.
 
 > [!IMPORTANT]
 > This is a fan project. It is not from the makers of FNaF World. The
