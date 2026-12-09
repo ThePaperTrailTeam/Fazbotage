@@ -343,6 +343,33 @@ impl EffectRequest {
         }
     }
 
+    /// Sets one numeric parameter. Returns false if the effect has no
+    /// parameter with that name. It does not check the bound.
+    pub fn set_param(&mut self, field: &str, value: u32) -> bool {
+        let slot = match (self, field) {
+            (EffectRequest::ReverseArrows(p), "duration_s") => &mut p.duration_s,
+            (EffectRequest::LockKey(p), "duration_s") => &mut p.duration_s,
+            (EffectRequest::InputDelay(p), "duration_s") => &mut p.duration_s,
+            (EffectRequest::InputDelay(p), "delay_ms") => &mut p.delay_ms,
+            (EffectRequest::TvStatic(p), "duration_s") => &mut p.duration_s,
+            (EffectRequest::TvStatic(p), "intensity") => &mut p.intensity,
+            (EffectRequest::ScreenShake(p), "duration_s") => &mut p.duration_s,
+            (EffectRequest::ScreenShake(p), "strength") => &mut p.strength,
+            (EffectRequest::LowBattery(p), "duration_s") => &mut p.duration_s,
+            (
+                EffectRequest::HealEnemy(p)
+                | EffectRequest::OneHp(p)
+                | EffectRequest::UnequipChip(p),
+                "slot",
+            ) => &mut p.slot,
+            (EffectRequest::SwapParty(p), "a") => &mut p.a,
+            (EffectRequest::SwapParty(p), "b") => &mut p.b,
+            _ => return false,
+        };
+        *slot = value;
+        true
+    }
+
     /// Checks each parameter against its bound in `BOUNDS`.
     pub fn validate(&self) -> Result<(), ParamError> {
         let id = self.id();

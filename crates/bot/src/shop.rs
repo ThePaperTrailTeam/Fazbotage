@@ -213,6 +213,28 @@ impl<S: EffectSender> Shop<S> {
         }
     }
 
+    /// Builds a request from the sample, the economy defaults and the
+    /// overrides of the user, clamped to the effective bounds.
+    pub fn request_for(&self, id: EffectId, o: &Overrides) -> EffectRequest {
+        let mut req = build_request(id, o);
+        let mut explicit = Vec::new();
+        for (field, given) in [
+            ("duration_s", o.duration_s.is_some()),
+            ("intensity", o.intensity.is_some()),
+            ("strength", o.strength.is_some()),
+            ("delay_ms", o.delay_ms.is_some()),
+            ("slot", o.slot.is_some()),
+            ("a", o.a.is_some()),
+            ("b", o.b.is_some()),
+        ] {
+            if given {
+                explicit.push(field);
+            }
+        }
+        crate::economy::config::apply_defaults_and_clamp(&self.economy, &mut req, &explicit);
+        req
+    }
+
     /// Returns the current price of an effect, with the admin override.
     pub fn price(&self, id: EffectId) -> Option<i64> {
         let over = self

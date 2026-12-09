@@ -5,7 +5,7 @@ use std::sync::Arc;
 use fazbotage_protocol::effect::{EffectId, Key};
 use poise::serenity_prelude as serenity;
 
-use crate::shop::{Outcome, Overrides, Shop, build_request, outcome_text};
+use crate::shop::{Outcome, Overrides, Shop, outcome_text};
 
 /// The state that each command can read.
 pub struct Data {
@@ -181,7 +181,7 @@ pub async fn sabotage(
         a,
         b,
     };
-    let req = build_request(id, &overrides);
+    let req = ctx.data().shop.request_for(id, &overrides);
     ctx.defer_ephemeral().await?;
     let user = ctx.author().id;
     let outcome = ctx.data().shop.purchase(&user.to_string(), req).await;
@@ -484,7 +484,7 @@ pub async fn pool_start(
     let Some(target) = shop.price(id) else {
         return Ok(());
     };
-    let params = serde_json::to_string(&fazbotage_protocol::effect::EffectRequest::sample(id))?;
+    let params = serde_json::to_string(&shop.request_for(id, &Overrides::default()))?;
     let now = crate::shop::now_ms() as i64;
     let pool_id =
         match crate::economy::pool::open_pool(&shop.db, id.as_str(), &params, target, now).await {
@@ -616,7 +616,10 @@ pub async fn on_button(
     let user = press.user.id;
     let outcome = data
         .shop
-        .purchase(&user.to_string(), build_request(id, &Overrides::default()))
+        .purchase(
+            &user.to_string(),
+            data.shop.request_for(id, &Overrides::default()),
+        )
         .await;
     post_feed(ctx, data, user, id, &outcome).await;
     press

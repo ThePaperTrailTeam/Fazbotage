@@ -31,6 +31,11 @@ ultimate = 1000
 # Each effect: its tier, its category, and its own cooldown in seconds.
 # Add `cost = 30` to override the tier price. Remove an effect to stop
 # selling it. Categories: input, overlay, hp, party, world.
+#
+# Optional, for each effect:
+#   bounds = { duration_s = [5, 20] }    narrower limits for /sabotage
+#   defaults = { duration_s = 10 }       the values of the shop button
+# Bounds can make the built-in limits narrower, but not wider.
 
 [effects.reverse_arrows]
 tier = "cheap"
@@ -51,6 +56,7 @@ cooldown_s = 90
 tier = "cheap"
 category = "overlay"
 cooldown_s = 30
+defaults = { duration_s = 8, intensity = 2 }
 
 [effects.screen_shake]
 tier = "cheap"

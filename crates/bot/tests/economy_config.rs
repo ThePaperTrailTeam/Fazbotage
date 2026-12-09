@@ -73,3 +73,89 @@ fn shipped_economy_toml_loads() {
     .unwrap();
     load_economy(&text).unwrap();
 }
+
+const STATIC_WITH: &str =
+    "[effects.tv_static]\ntier = \"cheap\"\ncategory = \"overlay\"\ncooldown_s = 30\n";
+
+#[test]
+fn narrower_bound_is_used() {
+    use fazbotage_bot::economy::config::effective_bounds;
+    let cfg = load_economy(&base(&format!(
+        "{STATIC_WITH}bounds = {{ duration_s = [4, 8] }}\n"
+    )))
+    .unwrap();
+    assert_eq!(
+        effective_bounds(&cfg, EffectId::TvStatic, "duration_s"),
+        Some((4, 8))
+    );
+    assert_eq!(
+        effective_bounds(&cfg, EffectId::TvStatic, "intensity"),
+        Some((1, 3))
+    );
+}
+
+#[test]
+fn wider_bound_is_rejected() {
+    assert!(
+        load_economy(&base(&format!(
+            "{STATIC_WITH}bounds = {{ duration_s = [1, 8] }}\n"
+        )))
+        .is_err()
+    );
+    assert!(
+        load_economy(&base(&format!(
+            "{STATIC_WITH}bounds = {{ duration_s = [4, 99] }}\n"
+        )))
+        .is_err()
+    );
+}
+
+#[test]
+fn bound_on_unknown_parameter_is_rejected() {
+    assert!(
+        load_economy(&base(&format!(
+            "{STATIC_WITH}bounds = {{ strength = [1, 2] }}\n"
+        )))
+        .is_err()
+    );
+}
+
+#[test]
+fn default_outside_bound_is_rejected() {
+    let t = format!(
+        "{STATIC_WITH}bounds = {{ duration_s = [4, 8] }}\ndefaults = {{ duration_s = 9 }}\n"
+    );
+    assert!(load_economy(&base(&t)).is_err());
+}
+
+#[test]
+fn defaults_apply_and_values_clamp() {
+    use fazbotage_bot::economy::config::apply_defaults_and_clamp;
+    use fazbotage_protocol::effect::{EffectRequest, TvStatic};
+    let t = format!(
+        "{STATIC_WITH}bounds = {{ duration_s = [4, 8] }}\ndefaults = {{ duration_s = 6, intensity = 3 }}\n"
+    );
+    let cfg = load_economy(&base(&t)).unwrap();
+    let mut r = EffectRequest::sample(EffectId::TvStatic);
+    apply_defaults_and_clamp(&cfg, &mut r, &[]);
+    assert_eq!(
+        r,
+        EffectRequest::TvStatic(TvStatic {
+            intensity: 3,
+            duration_s: 6
+        })
+    );
+    // A user value wins over the default, but the bound clamps it.
+    let mut r = EffectRequest::TvStatic(TvStatic {
+        intensity: 1,
+        duration_s: 20,
+    });
+    apply_defaults_and_clamp(&cfg, &mut r, &["duration_s", "intensity"]);
+    assert_eq!(
+        r,
+        EffectRequest::TvStatic(TvStatic {
+            intensity: 1,
+            duration_s: 8
+        })
+    );
+}

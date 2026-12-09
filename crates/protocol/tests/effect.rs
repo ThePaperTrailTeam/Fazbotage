@@ -160,3 +160,22 @@ fn state_effect_wire_names() {
     let r: EffectRequest = serde_json::from_str(r#"{"effect":"hard_mode"}"#).unwrap();
     assert_eq!(r, EffectRequest::HardMode);
 }
+
+#[test]
+fn set_param_changes_only_known_fields() {
+    let mut r = EffectRequest::sample(EffectId::InputDelay);
+    assert!(r.set_param("delay_ms", 250));
+    assert!(!r.set_param("strength", 2));
+    assert_eq!(
+        r.numeric_params(),
+        vec![("delay_ms", 250), ("duration_s", 8)]
+    );
+}
+
+#[test]
+fn every_bound_has_a_settable_field() {
+    for b in BOUNDS {
+        let mut r = EffectRequest::sample(b.effect);
+        assert!(r.set_param(b.field, b.min), "{:?} {}", b.effect, b.field);
+    }
+}

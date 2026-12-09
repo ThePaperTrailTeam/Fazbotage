@@ -57,6 +57,12 @@ pub struct EffectEconomy {
     /// Overrides the tier price.
     #[serde(default)]
     pub cost: Option<i64>,
+    /// Narrower limits for parameters: field name to [min, max].
+    #[serde(default)]
+    pub bounds: HashMap<String, [u32; 2]>,
+    /// Values for the shop buttons: field name to value.
+    #[serde(default)]
+    pub defaults: HashMap<String, u32>,
 }
 
 #[derive(Deserialize)]
@@ -139,6 +145,30 @@ pub fn load_economy(text: &str) -> Result<EconomyConfig, EconomyError> {
         {
             return Err(bad(format!("the cost of {name} must be 1 or more")));
         }
+        for (field, [lo, hi]) in &e.bounds {
+            let pb = fazbotage_protocol::effect::bound(id, field)
+                .ok_or_else(|| bad(format!("{name} has no parameter {field:?}")))?;
+            if lo > hi || *lo < pb.min || *hi > pb.max {
+                return Err(bad(format!(
+                    "the bounds of {name}.{field} must be inside {} to {}",
+                    pb.min, pb.max
+                )));
+            }
+        }
+        for (field, v) in &e.defaults {
+            let pb = fazbotage_protocol::effect::bound(id, field)
+                .ok_or_else(|| bad(format!("{name} has no parameter {field:?}")))?;
+            let (lo, hi) = e
+                .bounds
+                .get(field)
+                .map(|b| (b[0], b[1]))
+                .unwrap_or((pb.min, pb.max));
+            if *v < lo || *v > hi {
+                return Err(bad(format!(
+                    "the default of {name}.{field} must be from {lo} to {hi}"
+                )));
+            }
+        }
         effects.insert(id, e);
     }
     Ok(EconomyConfig {
@@ -153,4 +183,37 @@ pub fn load_economy(text: &str) -> Result<EconomyConfig, EconomyError> {
         tiers: raw.tiers,
         effects,
     })
+}
+
+/// Returns the limits of a parameter: the protocol bound, made narrower by
+/// the economy file.
+pub fn effective_bounds(cfg: &EconomyConfig, effect: EffectId, field: &str) -> Option<(u32, u32)> {
+    let pb = fazbotage_protocol::effect::bound(effect, field)?;
+    let narrow = cfg.effects.get(&effect).and_then(|e| e.bounds.get(field));
+    Some(match narrow {
+        Some(b) => (b[0].max(pb.min), b[1].min(pb.max)),
+        None => (pb.min, pb.max),
+    })
+}
+
+/// Applies the economy defaults to a request, then clamps each numeric
+/// parameter to its effective bounds.
+pub fn apply_defaults_and_clamp(
+    cfg: &EconomyConfig,
+    req: &mut fazbotage_protocol::effect::EffectRequest,
+    explicit: &[&str],
+) {
+    let id = req.id();
+    if let Some(e) = cfg.effects.get(&id) {
+        for (field, v) in &e.defaults {
+            if !explicit.contains(&field.as_str()) {
+                req.set_param(field, *v);
+            }
+        }
+    }
+    for (field, value) in req.numeric_params() {
+        if let Some((lo, hi)) = effective_bounds(cfg, id, field) {
+            req.set_param(field, value.clamp(lo, hi));
+        }
+    }
 }
