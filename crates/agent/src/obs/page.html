@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fazbotage overlay</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font: 600 22px/1.3 ui-monospace, Consolas, monospace; color: #f4efe6; }
+  #shields { position: fixed; top: 16px; right: 20px; padding: 8px 14px;
+    background: rgba(12, 10, 16, .78); border: 2px solid #e69a28; border-radius: 8px; }
+  #shields.armed { border-color: #27ae60; }
+  #kill { display: none; position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    padding: 8px 14px; background: #8e1b1b; border-radius: 8px; }
+  #feed { position: fixed; left: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .item { padding: 8px 14px; background: rgba(12, 10, 16, .82); border-left: 5px solid #c0392b;
+    border-radius: 6px; animation: in .25s ease-out; transition: opacity .6s; }
+  .item.blocked { border-left-color: #27ae60; }
+  .item.off { border-left-color: #7f8c8d; }
+  .user { color: #e69a28; }
+  @keyframes in { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="shields">Shields: 0</div>
+<div id="kill">Sabotage is off</div>
+<div id="feed"></div>
+<script>
+  // User names come from Discord. The page adds all text with textContent.
+  const feed = document.getElementById("feed");
+  const shields = document.getElementById("shields");
+  const kill = document.getElementById("kill");
+  const SHOW_MS = 8000, MAX_ITEMS = 5;
+
+  function setShields(count, armed) {
+    shields.textContent = "Shields: " + count + (armed ? " (armed)" : "");
+    shields.classList.toggle("armed", !!armed);
+  }
+
+  function add(ev) {
+    const row = document.createElement("div");
+    row.className = "item";
+    if (ev.status === "shielded") row.classList.add("blocked");
+    else if (ev.status !== "applied") row.classList.add("off");
+    const user = document.createElement("span");
+    user.className = "user";
+    user.textContent = ev.by_user;
+    const verb = ev.status === "applied" ? " used " : ev.status === "shielded" ? " was blocked: " : " tried ";
+    row.append(user, document.createTextNode(verb + ev.label));
+    feed.append(row);
+    while (feed.children.length > MAX_ITEMS) feed.firstChild.remove();
+    setTimeout(() => { row.style.opacity = "0"; setTimeout(() => row.remove(), 700); }, SHOW_MS);
+  }
+
+  function apply(msg) {
+    if (msg.type === "snapshot") {
+      setShields(msg.shields, msg.armed);
+      kill.style.display = msg.killswitch ? "block" : "none";
+    } else if (msg.type === "incoming") {
+      add(msg);
+    } else if (msg.type === "shields") {
+      setShields(msg.count, msg.armed);
+    } else if (msg.type === "killswitch") {
+      kill.style.display = msg.on ? "block" : "none";
+    }
+  }
+
+  const source = new EventSource("/events");
+  source.onmessage = (e) => { try { apply(JSON.parse(e.data)); } catch (_) {} };
+</script>
+</body>
+</html>

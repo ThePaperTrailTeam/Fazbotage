@@ -124,6 +124,8 @@ struct Raw {
     game_process: String,
     #[serde(default = "default_addresses")]
     addresses: PathBuf,
+    #[serde(default = "default_obs")]
+    obs_addr: std::net::SocketAddr,
 }
 
 fn default_killswitch() -> String {
@@ -147,6 +149,9 @@ fn default_sound() -> PathBuf {
 fn default_process() -> String {
     "FNaF World.exe".into()
 }
+fn default_obs() -> std::net::SocketAddr {
+    "127.0.0.1:7879".parse().expect("a valid address")
+}
 fn default_addresses() -> PathBuf {
     "config/addresses.toml".into()
 }
@@ -168,6 +173,8 @@ pub struct AgentConfig {
     pub game_process: String,
     /// The address file for the memory effects.
     pub addresses: PathBuf,
+    /// The address of the OBS page. It must be a loopback address.
+    pub obs_addr: std::net::SocketAddr,
 }
 
 /// Parses and checks the configuration text.
@@ -185,6 +192,7 @@ pub fn load(text: &str) -> Result<AgentConfig, ConfigError> {
         jumpscare_sound: raw.jumpscare_sound,
         game_process: raw.game_process,
         addresses: raw.addresses,
+        obs_addr: raw.obs_addr,
     })
 }
 

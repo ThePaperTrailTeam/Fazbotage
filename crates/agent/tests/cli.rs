@@ -73,3 +73,9 @@ fn hash_file_is_sha256_hex() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn cli_parses_run_no_obs() {
+    let cmd = parse_args(["fazbotage-agent", "run", "--no-obs"]).unwrap();
+    assert!(matches!(cmd, Command::Run { no_obs: true, .. }));
+}

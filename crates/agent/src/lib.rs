@@ -14,6 +14,7 @@ pub mod game;
 pub mod input;
 pub mod link;
 pub mod memory;
+pub mod obs;
 pub mod overlay;
 pub mod platform;
 pub mod runner;

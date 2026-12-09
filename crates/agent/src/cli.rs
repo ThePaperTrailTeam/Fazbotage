@@ -54,6 +54,9 @@ pub enum Command {
         /// The configuration file.
         #[arg(long, default_value = "config/agent.toml")]
         config: PathBuf,
+        /// Turns off the OBS browser-source page.
+        #[arg(long)]
+        no_obs: bool,
     },
 }
 

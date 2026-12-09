@@ -22,3 +22,7 @@ game_window_title = "FNaF World"
 # Your own jumpscare files. The project ships no art or sound from the game.
 jumpscare_image = "assets/jumpscare.png"
 jumpscare_sound = "assets/jumpscare.wav"
+
+# The local page for an OBS browser source. It shows the incoming
+# sabotages and the shield count. It must stay on this PC.
+obs_addr = "127.0.0.1:7879"

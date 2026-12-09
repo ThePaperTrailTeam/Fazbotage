@@ -13,6 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::clock::{Clock, SystemClock};
 use crate::effect::Ctx;
+use crate::obs::{ObsEvent, ObsHub, incoming};
 use crate::platform::{HOTKEY_KILLSWITCH, HOTKEY_SHIELD};
 use crate::runner::Runner;
 
@@ -36,6 +37,7 @@ pub struct Engine {
     hotkeys: Option<Receiver<usize>>,
     next_poll: u64,
     next_state: u64,
+    obs: Option<ObsHub>,
 }
 
 /// The time between two game-state reads.
@@ -59,7 +61,28 @@ impl Engine {
             hotkeys,
             next_poll: 0,
             next_state: 0,
+            obs: None,
         }
+    }
+
+    /// Sends changes to the OBS page.
+    pub fn with_obs(mut self, hub: ObsHub) -> Engine {
+        self.obs = Some(hub);
+        self
+    }
+
+    fn publish(&self, ev: ObsEvent) {
+        if let Some(h) = &self.obs {
+            h.publish(ev);
+        }
+    }
+
+    fn publish_shields(&self) {
+        let s = self.runner.shields();
+        self.publish(ObsEvent::Shields {
+            count: s.count(),
+            armed: s.armed(),
+        });
     }
 
     /// Does one round of work. Returns false when the link is gone.
@@ -85,6 +108,7 @@ impl Engine {
                         .runner
                         .submit(req_id, request, expires_at, &mut self.ctx);
                     tracing::info!(req_id, effect = %id, by_user, status = result.0.as_str(), "request");
+                    self.publish(incoming(&by_user, id, result.0));
                     let _ = reply.send(result);
                 }
                 Err(mpsc::error::TryRecvError::Empty) => break,
@@ -94,7 +118,11 @@ impl Engine {
         for req_id in self.runner.tick(&mut self.ctx) {
             let _ = self.out.send(AgentMsg::EffectEnded { req_id });
         }
-        for kind in self.runner.take_events() {
+        let events = self.runner.take_events();
+        if !events.is_empty() {
+            self.publish_shields();
+        }
+        for kind in events {
             let _ = self.out.send(AgentMsg::Event { kind });
         }
         true
@@ -161,6 +189,7 @@ impl Engine {
             EventKind::KillswitchOff
         };
         let _ = self.out.send(AgentMsg::Event { kind });
+        self.publish(ObsEvent::Killswitch { on });
         tracing::warn!(on, "kill switch");
         println!(
             "Kill switch {}.",

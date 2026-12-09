@@ -37,7 +37,7 @@ fn main() -> ExitCode {
     };
     let result = match cmd {
         Command::Test { effect, config } => run_test(effect, &config),
-        Command::Run { config } => run_agent(&config),
+        Command::Run { config, no_obs } => run_agent(&config, no_obs),
         Command::Hash { exe, process } => run_hash(exe.as_deref(), &process),
         Command::State {
             config,
@@ -134,7 +134,7 @@ fn run_test(only: Option<EffectId>, config_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn run_agent(config_path: &Path) -> Result<(), String> {
+fn run_agent(config_path: &Path, no_obs: bool) -> Result<(), String> {
     let cfg = load_config(config_path, false)?;
     let p = platform::start(&cfg)?;
     let runner = make_runner(&cfg);
@@ -150,13 +150,22 @@ fn run_agent(config_path: &Path) -> Result<(), String> {
         hotkeys,
         guard,
     } = p;
-    let engine = Engine::new(runner, ctx, cmd_rx, out_tx, Some(hotkeys));
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let mut engine = Engine::new(runner, ctx, cmd_rx, out_tx, Some(hotkeys));
+    if !no_obs {
+        let hub = fazbotage_agent::obs::ObsHub::new();
+        let (addr, server) = rt
+            .block_on(fazbotage_agent::obs::bind(cfg.obs_addr, hub.clone()))
+            .map_err(|e| e.to_string())?;
+        rt.spawn(server);
+        println!("OBS page: http://{addr}/ (add it as a browser source).");
+        engine = engine.with_obs(hub);
+    }
     let engine_thread = thread::Builder::new()
         .name("fazbotage-engine".into())
         .spawn(move || engine.run())
         .map_err(|e| e.to_string())?;
 
-    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(run_link(
         cfg.bot_url.clone(),
         cfg.secret.clone(),
