@@ -80,6 +80,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fazbotage-agent"
+version = "0.1.0"
+dependencies = [
+ "fazbotage-protocol",
+ "thiserror",
+]
+
+[[package]]
 name = "fazbotage-protocol"
 version = "0.1.0"
 dependencies = [

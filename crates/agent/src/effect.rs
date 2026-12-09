@@ -1,0 +1,38 @@
+//! The common interface of all effects.
+
+use fazbotage_protocol::effect::{EffectId, EffectRequest};
+
+/// The reason that an effect cannot start now.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Reject {
+    /// The game or the PC is not in a state that allows the effect.
+    #[error("{0}")]
+    InvalidState(String),
+}
+
+/// A failure while an effect starts.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct EffectError(pub String);
+
+/// The handles that effects use to change the PC.
+///
+/// Each field is optional, so a test fills only what it needs.
+#[derive(Default)]
+pub struct Ctx {}
+
+/// One effect. The factory gives each effect its parameters.
+///
+/// The runner calls `check`, then `apply`. When the duration ends, or when
+/// the kill switch fires, the runner calls `revert`.
+pub trait Effect: Send {
+    fn id(&self) -> EffectId;
+    fn check(&self, ctx: &Ctx) -> Result<(), Reject>;
+    fn apply(&mut self, ctx: &mut Ctx) -> Result<(), EffectError>;
+    fn revert(&mut self, ctx: &mut Ctx);
+}
+
+/// Builds an effect from a request that passed `validate`.
+pub trait EffectFactory: Send {
+    fn build(&self, req: &EffectRequest) -> Box<dyn Effect>;
+}
