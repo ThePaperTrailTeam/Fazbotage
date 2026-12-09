@@ -1,0 +1,7 @@
+/target
+/assets/
+*.db
+*.db-journal
+config/agent.toml
+config/bot.toml
+config/addresses.toml
