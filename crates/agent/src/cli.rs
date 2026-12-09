@@ -28,6 +28,12 @@ pub enum Command {
         #[arg(long, default_value = "config/agent.toml")]
         config: PathBuf,
     },
+    /// Connects to the bot and runs the effects that it sends.
+    Run {
+        /// The configuration file.
+        #[arg(long, default_value = "config/agent.toml")]
+        config: PathBuf,
+    },
 }
 
 fn parse_effect(s: &str) -> Result<EffectId, String> {

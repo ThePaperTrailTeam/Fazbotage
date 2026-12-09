@@ -17,6 +17,12 @@ pub struct Platform {
     pub ctx: Ctx,
     /// Each hotkey press sends its index, such as `HOTKEY_KILLSWITCH`.
     pub hotkeys: Receiver<usize>,
+    /// Keep this value alive. Dropping it stops the keyboard hook.
+    pub guard: PlatformGuard,
+}
+
+/// Holds the keyboard hook open.
+pub struct PlatformGuard {
     #[cfg(windows)]
     _hook: crate::input::hook_windows::HookHandle,
     #[cfg(not(windows))]
@@ -57,7 +63,7 @@ pub fn start(cfg: &AgentConfig) -> Result<Platform, String> {
     Ok(Platform {
         ctx,
         hotkeys: hk_rx,
-        _hook: hook,
+        guard: PlatformGuard { _hook: hook },
     })
 }
 
@@ -67,6 +73,6 @@ pub fn start(_cfg: &AgentConfig) -> Result<Platform, String> {
     Ok(Platform {
         ctx: Ctx::default(),
         hotkeys: rx,
-        _hotkey_tx: tx,
+        guard: PlatformGuard { _hotkey_tx: tx },
     })
 }

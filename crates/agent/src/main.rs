@@ -9,7 +9,9 @@ use fazbotage_agent::cli::{Command, parse_args};
 use fazbotage_agent::clock::SystemClock;
 use fazbotage_agent::config::{self, AgentConfig};
 use fazbotage_agent::effects::overlay::load_image;
+use fazbotage_agent::engine::Engine;
 use fazbotage_agent::factory::RealFactory;
+use fazbotage_agent::link::run_link;
 use fazbotage_agent::platform::{self, HOTKEY_KILLSWITCH, Platform};
 use fazbotage_agent::runner::Runner;
 use fazbotage_protocol::effect::{EffectId, EffectRequest};
@@ -20,6 +22,12 @@ const TEST_DEFAULTS: &str =
     "bot_url = \"ws://127.0.0.1:7878\"\nsecret = \"test-mode-does-not-use-this-secret-value\"\n";
 
 fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
     let cmd = match parse_args(std::env::args_os()) {
         Ok(c) => c,
         Err(e) => {
@@ -29,6 +37,7 @@ fn main() -> ExitCode {
     };
     let result = match cmd {
         Command::Test { effect, config } => run_test(effect, &config),
+        Command::Run { config } => run_agent(&config),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -116,5 +125,39 @@ fn run_test(only: Option<EffectId>, config_path: &Path) -> Result<(), String> {
         thread::sleep(Duration::from_millis(800));
     }
     println!("Test mode done.");
+    Ok(())
+}
+
+fn run_agent(config_path: &Path) -> Result<(), String> {
+    let cfg = load_config(config_path, false)?;
+    let p = platform::start(&cfg)?;
+    let runner = make_runner(&cfg);
+    println!(
+        "Agent running. Press {} to turn all effects off.",
+        cfg.killswitch_hotkey
+    );
+
+    let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(64);
+    let (out_tx, out_rx) = tokio::sync::mpsc::unbounded_channel();
+    let Platform {
+        ctx,
+        hotkeys,
+        guard,
+    } = p;
+    let engine = Engine::new(runner, ctx, cmd_rx, out_tx, Some(hotkeys));
+    let engine_thread = thread::Builder::new()
+        .name("fazbotage-engine".into())
+        .spawn(move || engine.run())
+        .map_err(|e| e.to_string())?;
+
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    rt.block_on(run_link(
+        cfg.bot_url.clone(),
+        cfg.secret.clone(),
+        cmd_tx,
+        out_rx,
+    ));
+    let _ = engine_thread.join();
+    drop(guard);
     Ok(())
 }

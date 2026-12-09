@@ -13,7 +13,9 @@ fn sample_requests_are_valid() {
 #[test]
 fn cli_parses_test_with_effect_name() {
     let cmd = parse_args(["fazbotage-agent", "test", "--effect", "tv_static"]).unwrap();
-    let Command::Test { effect, config } = cmd;
+    let Command::Test { effect, config } = cmd else {
+        panic!("expected the test command");
+    };
     assert_eq!(effect, Some(EffectId::TvStatic));
     assert_eq!(config.to_string_lossy(), "config/agent.toml");
 }
@@ -40,4 +42,10 @@ fn factory_builds_each_effect_with_matching_id() {
     for id in EffectId::all() {
         assert_eq!(f.build(&EffectRequest::sample(*id)).id(), *id);
     }
+}
+
+#[test]
+fn cli_parses_run() {
+    let cmd = parse_args(["fazbotage-agent", "run"]).unwrap();
+    assert!(matches!(cmd, Command::Run { .. }));
 }
