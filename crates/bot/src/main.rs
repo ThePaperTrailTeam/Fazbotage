@@ -36,12 +36,6 @@ async fn main() -> anyhow::Result<()> {
     let link = AgentLink::bind(cfg.link_addr, cfg.secret.clone()).await?;
     tracing::info!("waiting for the agent on {}", link.local_addr());
 
-    let income_pool = pool.clone();
-    let shop = Arc::new(Shop::new(link.clone(), pool, cfg.global_cooldown_s));
-    let feed = serenity::ChannelId::new(cfg.feed_channel_id);
-    let guild = serenity::GuildId::new(cfg.guild_id);
-    let state_channel = cfg.state_channel_id;
-    let streamer = cfg.streamer_id;
     let econ_path = std::env::args_os()
         .nth(2)
         .map(PathBuf::from)
@@ -51,11 +45,22 @@ async fn main() -> anyhow::Result<()> {
     let economy = fazbotage_bot::economy::config::load_economy(&econ_text)
         .with_context(|| format!("{} is not valid", econ_path.display()))?;
     let income_per_minute = economy.income_per_minute;
+    let income_pool = pool.clone();
+    let shop = Arc::new(Shop::new(link.clone(), pool, economy));
+    let feed = serenity::ChannelId::new(cfg.feed_channel_id);
+    let guild = serenity::GuildId::new(cfg.guild_id);
+    let state_channel = cfg.state_channel_id;
+    let streamer = cfg.streamer_id;
     let state_interval = std::time::Duration::from_secs(cfg.state_embed_interval_s);
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
-            commands: vec![commands::shop(), commands::sabotage()],
+            commands: vec![
+                commands::shop(),
+                commands::sabotage(),
+                commands::balance(),
+                commands::leaderboard(),
+            ],
             event_handler: |fctx, event| {
                 Box::pin(async move {
                     if let serenity::FullEvent::InteractionCreate {

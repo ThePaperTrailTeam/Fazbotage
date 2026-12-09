@@ -96,3 +96,19 @@ async fn banned_user_cannot_spend() {
         .unwrap();
     assert!(!try_spend(&pool, "u", 10, "x", 2).await.unwrap());
 }
+
+#[tokio::test]
+async fn top_orders_by_column() {
+    let pool = db::open("sqlite::memory:").await.unwrap();
+    credit(&pool, &["a".to_string()], 10, "g", 1).await.unwrap();
+    credit(&pool, &["b".to_string()], 30, "g", 1).await.unwrap();
+    try_spend(&pool, "a", 5, "x", 2).await.unwrap();
+    let rich = fazbotage_bot::economy::wallet::top(&pool, "balance", 10)
+        .await
+        .unwrap();
+    assert_eq!(rich, vec![("b".to_string(), 30), ("a".to_string(), 5)]);
+    let spent = fazbotage_bot::economy::wallet::top(&pool, "spent", 10)
+        .await
+        .unwrap();
+    assert_eq!(spent, vec![("a".to_string(), 5)]);
+}

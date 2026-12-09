@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use fazbotage_protocol::effect::{EffectId, Key};
-use fazbotage_protocol::message::ResultStatus;
 use poise::serenity_prelude as serenity;
 
 use crate::shop::{Outcome, Overrides, Shop, build_request, outcome_text};
@@ -110,8 +109,12 @@ pub async fn shop(ctx: Context<'_>) -> Result<(), Error> {
     let buttons: Vec<serenity::CreateButton> = EffectId::all()
         .iter()
         .map(|id| {
+            let label = match ctx.data().shop.price(*id) {
+                Some(cost) => format!("{} ({cost})", id.label()),
+                None => format!("{} (not for sale)", id.label()),
+            };
             serenity::CreateButton::new(format!("{BUTTON_PREFIX}{}", id.as_str()))
-                .label(id.label())
+                .label(label)
                 .style(serenity::ButtonStyle::Danger)
         })
         .collect();
@@ -166,6 +169,47 @@ pub async fn sabotage(
     Ok(())
 }
 
+/// Shows your Faz-Token balance.
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn balance(ctx: Context<'_>) -> Result<(), Error> {
+    let u = crate::economy::wallet::user(&ctx.data().shop.db, &ctx.author().id.to_string()).await?;
+    ctx.say(format!(
+        "You have **{}** Faz-Tokens. You earned {} and spent {} in all.",
+        u.balance, u.earned, u.spent
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Shows the top saboteurs and the richest viewers.
+#[poise::command(slash_command, guild_only)]
+pub async fn leaderboard(ctx: Context<'_>) -> Result<(), Error> {
+    let db = &ctx.data().shop.db;
+    let spent = crate::economy::wallet::top(db, "spent", 10).await?;
+    let rich = crate::economy::wallet::top(db, "balance", 10).await?;
+    let fmt = |rows: &[(String, i64)]| {
+        if rows.is_empty() {
+            return "Nobody yet.".to_string();
+        }
+        rows.iter()
+            .enumerate()
+            .map(|(i, (id, n))| format!("{}. <@{id}> {n}", i + 1))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let embed = serenity::CreateEmbed::new()
+        .title("Leaderboard")
+        .field("Top saboteurs (spent)", fmt(&spent), true)
+        .field("Most Faz-Tokens", fmt(&rich), true);
+    ctx.send(
+        poise::CreateReply::default()
+            .embed(embed)
+            .allowed_mentions(serenity::CreateAllowedMentions::new()),
+    )
+    .await?;
+    Ok(())
+}
+
 /// Handles a press of a shop button.
 pub async fn on_button(
     ctx: &serenity::Context,
@@ -204,8 +248,10 @@ async fn post_feed(
     outcome: &Outcome,
 ) {
     let text = match outcome {
-        Outcome::Agent(ResultStatus::Applied, _) => format!("<@{user}> used **{}**.", id.label()),
-        Outcome::Agent(ResultStatus::Shielded, _) => {
+        Outcome::Applied { cost } => {
+            format!("<@{user}> used **{}** (-{cost} Faz-Tokens).", id.label())
+        }
+        Outcome::Shielded { .. } => {
             format!(
                 "<@{user}> tried **{}**, but the streamer had a shield.",
                 id.label()

@@ -11,7 +11,6 @@ secret = "0123456789abcdef0123456789abcdef"
 fn loads_with_defaults() {
     let cfg = load(BASE).unwrap();
     assert_eq!(cfg.link_addr.to_string(), "127.0.0.1:7878");
-    assert_eq!(cfg.global_cooldown_s, 10);
     assert_eq!(cfg.database_url, "sqlite://fazbotage.db");
 }
 

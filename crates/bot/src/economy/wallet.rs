@@ -131,3 +131,26 @@ pub async fn refund(
         .await?;
     tx.commit().await
 }
+
+/// Returns the top users by a column: "spent", "earned" or "balance".
+pub async fn top(
+    db: &SqlitePool,
+    column: &str,
+    limit: i64,
+) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    let sql = match column {
+        "spent" => {
+            "SELECT user_id, spent FROM users WHERE spent > 0 ORDER BY spent DESC, user_id LIMIT ?"
+        }
+        "earned" => {
+            "SELECT user_id, earned FROM users WHERE earned > 0 ORDER BY earned DESC, user_id LIMIT ?"
+        }
+        _ => {
+            "SELECT user_id, balance FROM users WHERE balance > 0 ORDER BY balance DESC, user_id LIMIT ?"
+        }
+    };
+    sqlx::query_as::<_, (String, i64)>(sql)
+        .bind(limit)
+        .fetch_all(db)
+        .await
+}

@@ -18,8 +18,7 @@ secret = "CHANGE-ME-TO-A-RANDOM-TEXT-OF-32-OR-MORE-CHARACTERS"
 # The address for the agent. It must stay on this PC.
 link_addr = "127.0.0.1:7878"
 
-# The time between two sabotages, for all users, in seconds.
-global_cooldown_s = 10
+# Costs, cooldowns and income live in config/economy.toml.
 
 # The SQLite file.
 database_url = "sqlite://fazbotage.db"

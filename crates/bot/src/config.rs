@@ -27,8 +27,6 @@ struct Raw {
     secret: String,
     #[serde(default = "default_link_addr")]
     link_addr: SocketAddr,
-    #[serde(default = "default_cooldown")]
-    global_cooldown_s: u64,
     #[serde(default = "default_db")]
     database_url: String,
     #[serde(default)]
@@ -39,9 +37,6 @@ struct Raw {
 
 fn default_link_addr() -> SocketAddr {
     "127.0.0.1:7878".parse().expect("a valid address")
-}
-fn default_cooldown() -> u64 {
-    10
 }
 fn default_state_interval() -> u64 {
     5
@@ -60,7 +55,6 @@ pub struct BotConfig {
     pub feed_channel_id: u64,
     pub secret: Secret,
     pub link_addr: SocketAddr,
-    pub global_cooldown_s: u64,
     pub database_url: String,
     /// The channel for the live game-state embed. None turns it off.
     pub state_channel_id: Option<u64>,
@@ -81,7 +75,6 @@ pub fn load(text: &str) -> Result<BotConfig, ConfigError> {
         streamer_id: raw.streamer_id,
         feed_channel_id: raw.feed_channel_id,
         link_addr: raw.link_addr,
-        global_cooldown_s: raw.global_cooldown_s,
         database_url: raw.database_url,
         state_channel_id: raw.state_channel_id,
         state_embed_interval_s: raw.state_embed_interval_s.max(2),

@@ -1,5 +1,7 @@
 //! The shop logic, apart from Discord. Commands and buttons call it.
 
+use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -8,33 +10,71 @@ use fazbotage_protocol::effect::{EffectId, EffectRequest, Key};
 use fazbotage_protocol::message::ResultStatus;
 use sqlx::SqlitePool;
 
-use crate::cooldown::GlobalCooldown;
 use crate::db;
+use crate::economy::config::EconomyConfig;
+use crate::economy::decide::{Cooldowns, Deny, decide, start_cooldowns};
+use crate::economy::wallet;
 use crate::link::{AgentLink, LinkError};
 
 /// How long a request stays valid on the way to the agent.
 pub const REQUEST_TTL: Duration = Duration::from_secs(10);
 
+/// Sends one effect to the agent. `AgentLink` is the real one. Tests use a
+/// fake.
+pub trait EffectSender: Send + Sync {
+    fn send_effect(
+        &self,
+        req_id: u64,
+        request: EffectRequest,
+        by_user: String,
+    ) -> impl Future<Output = Result<(ResultStatus, Option<String>), LinkError>> + Send;
+}
+
+impl EffectSender for AgentLink {
+    fn send_effect(
+        &self,
+        req_id: u64,
+        request: EffectRequest,
+        by_user: String,
+    ) -> impl Future<Output = Result<(ResultStatus, Option<String>), LinkError>> + Send {
+        self.send(req_id, request, by_user, REQUEST_TTL)
+    }
+}
+
+/// The parts of the shop that admins and events change.
+#[derive(Debug, Clone, Default)]
+pub struct ShopState {
+    pub cooldowns: Cooldowns,
+    pub paused: bool,
+    /// Live cost overrides from `/admin cost`.
+    pub overrides: HashMap<EffectId, i64>,
+}
+
 /// The shared state of the shop.
-pub struct Shop {
-    pub link: AgentLink,
+pub struct Shop<S: EffectSender = AgentLink> {
+    pub sender: S,
     pub db: SqlitePool,
-    pub cooldown: Mutex<GlobalCooldown>,
+    pub economy: EconomyConfig,
+    pub state: Mutex<ShopState>,
     next_req: AtomicU64,
 }
 
 /// The result of one purchase.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// The agent answered.
-    Agent(ResultStatus, Option<String>),
-    /// The global cooldown is active. The value is the time left in ms.
-    Cooldown(u64),
+    /// The effect runs. The user paid `cost`.
+    Applied { cost: i64 },
+    /// A streamer shield blocked the effect. The user paid `cost`.
+    Shielded { cost: i64 },
+    /// The shop refused before any payment.
+    Denied(Deny),
+    /// The agent refused. The bot gave the tokens back.
+    Refunded(ResultStatus, Option<String>),
     /// A parameter is outside its bound.
     Invalid(String),
-    /// No agent is connected.
+    /// No agent is connected. The bot gave the tokens back.
     Offline,
-    /// The agent did not answer in time.
+    /// The agent did not answer in time. The bot gave the tokens back.
     Timeout,
 }
 
@@ -89,26 +129,59 @@ pub fn build_request(id: EffectId, o: &Overrides) -> EffectRequest {
     r
 }
 
+/// Returns a short text about a time in milliseconds, in whole seconds.
+fn secs(ms: u64) -> u64 {
+    ms.div_ceil(1000)
+}
+
 /// Returns a short text for the user about an outcome.
 pub fn outcome_text(o: &Outcome) -> String {
     match o {
-        Outcome::Agent(ResultStatus::Applied, _) => "Done. The streamer feels it now.".into(),
-        Outcome::Agent(status, reason) => {
-            let why = reason.as_deref().unwrap_or("no reason given");
-            match status {
-                ResultStatus::Killswitch => "The streamer turned all sabotage off for now.".into(),
-                ResultStatus::Shielded => "The streamer blocked it with a shield.".into(),
-                ResultStatus::Expired => "The request arrived too late. Try again.".into(),
-                ResultStatus::InvalidState => format!("Not possible now: {why}."),
-                _ => format!("Refused: {why}."),
-            }
+        Outcome::Applied { cost } => {
+            format!("Done for {cost} Faz-Tokens. The streamer feels it now.")
         }
-        Outcome::Cooldown(ms) => {
-            format!("The shop cools down. Try again in {} s.", ms.div_ceil(1000))
+        Outcome::Shielded { cost } => {
+            format!("The streamer blocked it with a shield. You paid {cost} Faz-Tokens.")
+        }
+        Outcome::Denied(d) => match d {
+            Deny::Paused => "The shop is paused.".into(),
+            Deny::Banned => "You cannot use the shop.".into(),
+            Deny::NotForSale => "That effect is not for sale.".into(),
+            Deny::NeedsPool => "That is an ULTIMATE effect. Start a pool with /pool start.".into(),
+            Deny::Mercy(ms) => format!(
+                "Mercy rule: the streamer just wiped. Try again in {} s.",
+                secs(*ms)
+            ),
+            Deny::GlobalCooldown(ms) => {
+                format!("The shop cools down. Try again in {} s.", secs(*ms))
+            }
+            Deny::EffectCooldown(ms) => {
+                format!("That effect cools down. Try again in {} s.", secs(*ms))
+            }
+            Deny::UserCooldown(ms) => format!("You cool down. Try again in {} s.", secs(*ms)),
+            Deny::NotEnough { have, need } => {
+                format!("You need {need} Faz-Tokens. You have {have}.")
+            }
+        },
+        Outcome::Refunded(status, reason) => {
+            let why = reason.as_deref().unwrap_or("no reason given");
+            let what = match status {
+                ResultStatus::Killswitch => {
+                    "The streamer turned all sabotage off for now".to_string()
+                }
+                ResultStatus::Expired => "The request arrived too late".to_string(),
+                ResultStatus::InvalidState => format!("Not possible now: {why}"),
+                _ => format!("Refused: {why}"),
+            };
+            format!("{what}. You got your Faz-Tokens back.")
         }
         Outcome::Invalid(why) => format!("Bad value: {why}."),
-        Outcome::Offline => "The streamer's agent is not connected.".into(),
-        Outcome::Timeout => "The streamer's agent did not answer.".into(),
+        Outcome::Offline => {
+            "The streamer's agent is not connected. You got your Faz-Tokens back.".into()
+        }
+        Outcome::Timeout => {
+            "The streamer's agent did not answer. You got your Faz-Tokens back.".into()
+        }
     }
 }
 
@@ -119,45 +192,111 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-impl Shop {
-    pub fn new(link: AgentLink, db: SqlitePool, cooldown_s: u64) -> Shop {
+impl<S: EffectSender> Shop<S> {
+    pub fn new(sender: S, db: SqlitePool, economy: EconomyConfig) -> Shop<S> {
         Shop {
-            link,
+            sender,
             db,
-            cooldown: Mutex::new(GlobalCooldown::new(cooldown_s * 1000)),
+            economy,
+            state: Mutex::new(ShopState::default()),
             next_req: AtomicU64::new(now_ms()),
         }
     }
 
-    /// Runs one purchase: checks, sends to the agent, and logs the result.
+    /// Returns the current price of an effect, with the admin override.
+    pub fn price(&self, id: EffectId) -> Option<i64> {
+        let over = self
+            .state
+            .lock()
+            .ok()
+            .and_then(|s| s.overrides.get(&id).copied());
+        over.or_else(|| self.economy.cost(id))
+    }
+
+    /// Runs one purchase: decides, takes the tokens, sends the effect, and
+    /// gives the tokens back if the effect does not run.
     pub async fn purchase(&self, user_id: &str, req: EffectRequest) -> Outcome {
         if let Err(e) = req.validate() {
             return Outcome::Invalid(e.to_string());
         }
         let now = now_ms();
-        if let Ok(mut c) = self.cooldown.lock()
-            && let Err(left) = c.try_take(now)
-        {
-            return Outcome::Cooldown(left);
-        }
-        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
         let effect = req.id();
+        let user = match wallet::user(&self.db, user_id).await {
+            Ok(u) => u,
+            Err(e) => {
+                tracing::error!("cannot read the wallet: {e}");
+                return Outcome::Offline;
+            }
+        };
+
+        // Decide and claim the cooldowns under one lock, so two purchases at
+        // the same moment cannot both pass the global cooldown.
+        let (cost, before) = {
+            let Ok(mut st) = self.state.lock() else {
+                return Outcome::Offline;
+            };
+            let over = st.overrides.get(&effect).copied();
+            match decide(
+                &self.economy,
+                &st.cooldowns,
+                &user,
+                effect,
+                now,
+                st.paused,
+                over,
+            ) {
+                Ok(cost) => {
+                    let before = st.cooldowns.clone();
+                    start_cooldowns(&mut st.cooldowns, &self.economy, user_id, effect, now);
+                    (cost, before)
+                }
+                Err(d) => return Outcome::Denied(d),
+            }
+        };
+
+        let reason = format!("buy {}", effect.as_str());
+        match wallet::try_spend(&self.db, user_id, cost, &reason, now as i64).await {
+            Ok(true) => {}
+            Ok(false) => {
+                self.restore(&before, user_id, effect);
+                let have = wallet::user(&self.db, user_id)
+                    .await
+                    .map(|u| u.balance)
+                    .unwrap_or(0);
+                return Outcome::Denied(Deny::NotEnough { have, need: cost });
+            }
+            Err(e) => {
+                tracing::error!("cannot take tokens: {e}");
+                self.restore(&before, user_id, effect);
+                return Outcome::Offline;
+            }
+        }
+
+        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
         let params = serde_json::to_string(&req).unwrap_or_default();
         let outcome = match self
-            .link
-            .send(req_id, req, user_id.to_string(), REQUEST_TTL)
+            .sender
+            .send_effect(req_id, req, user_id.to_string())
             .await
         {
-            Ok((status, reason)) => Outcome::Agent(status, reason),
+            Ok((ResultStatus::Applied, _)) => Outcome::Applied { cost },
+            Ok((ResultStatus::Shielded, _)) => Outcome::Shielded { cost },
+            Ok((status, reason)) => Outcome::Refunded(status, reason),
             Err(LinkError::Timeout) => Outcome::Timeout,
             Err(_) => Outcome::Offline,
         };
-        let applied = matches!(outcome, Outcome::Agent(ResultStatus::Applied, _));
-        if !applied && let Ok(mut c) = self.cooldown.lock() {
-            c.reset();
+        if !matches!(outcome, Outcome::Applied { .. } | Outcome::Shielded { .. }) {
+            self.restore(&before, user_id, effect);
+            let why = format!("refund {}", effect.as_str());
+            if let Err(e) = wallet::refund(&self.db, user_id, cost, &why, now as i64).await {
+                tracing::error!("cannot refund {cost} to {user_id}: {e}");
+            }
         }
+
         let status = match &outcome {
-            Outcome::Agent(s, _) => s.as_str(),
+            Outcome::Applied { .. } => "applied",
+            Outcome::Shielded { .. } => "shielded",
+            Outcome::Refunded(s, _) => s.as_str(),
             Outcome::Offline => "offline",
             Outcome::Timeout => "timeout",
             _ => "denied",
@@ -175,5 +314,21 @@ impl Shop {
             tracing::error!("cannot log the sabotage: {e}");
         }
         outcome
+    }
+
+    /// Puts back the cooldowns of one purchase that did not run.
+    fn restore(&self, before: &Cooldowns, user_id: &str, effect: EffectId) {
+        if let Ok(mut st) = self.state.lock() {
+            let cd = &mut st.cooldowns;
+            cd.global_until = before.global_until;
+            match before.user_until.get(user_id) {
+                Some(&v) => cd.user_until.insert(user_id.to_string(), v),
+                None => cd.user_until.remove(user_id),
+            };
+            match before.effect_until.get(&effect) {
+                Some(&v) => cd.effect_until.insert(effect, v),
+                None => cd.effect_until.remove(&effect),
+            };
+        }
     }
 }
