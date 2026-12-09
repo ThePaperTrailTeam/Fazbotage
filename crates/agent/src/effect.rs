@@ -1,6 +1,11 @@
 //! The common interface of all effects.
 
+use std::sync::{Arc, Mutex};
+
 use fazbotage_protocol::effect::{EffectId, EffectRequest};
+
+use crate::input::KeySink;
+use crate::input::filter::InputFilter;
 
 /// The reason that an effect cannot start now.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -19,7 +24,12 @@ pub struct EffectError(pub String);
 ///
 /// Each field is optional, so a test fills only what it needs.
 #[derive(Default)]
-pub struct Ctx {}
+pub struct Ctx {
+    /// The keyboard filter that the hook reads.
+    pub input: Option<Arc<Mutex<InputFilter>>>,
+    /// Injects key events, for example the key-ups on a revert.
+    pub keys: Option<Box<dyn KeySink>>,
+}
 
 /// One effect. The factory gives each effect its parameters.
 ///
