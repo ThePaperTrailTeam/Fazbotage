@@ -619,9 +619,11 @@ dependencies = [
  "clap",
  "fazbotage-protocol",
  "futures-util",
+ "hex",
  "image",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -651,6 +653,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+]
+
+[[package]]
+name = "fazbotage-fakegame"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "sha2",
 ]
 
 [[package]]

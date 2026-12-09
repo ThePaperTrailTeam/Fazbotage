@@ -4,8 +4,11 @@
 //! real process. `FakeMemory` is a byte map for tests.
 
 pub mod addresses;
+pub mod attach;
 pub mod fake;
 pub mod resolver;
+#[cfg(windows)]
+pub mod windows;
 
 /// A memory failure. Every state effect turns it into `invalid_state`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -35,3 +38,4 @@ pub trait Memory: Send {
     /// Returns the SHA-256 of the game exe, in lowercase hex.
     fn exe_hash(&self) -> Result<String, MemError>;
 }
+
