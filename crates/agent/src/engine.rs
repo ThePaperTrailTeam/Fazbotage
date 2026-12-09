@@ -1,0 +1,122 @@
+//! The engine owns the runner and the effect context on one thread.
+//!
+//! The network link sends `EngineCmd` values to the engine. The engine
+//! answers each one, ticks the runner, reads the hotkeys, and sends
+//! `AgentMsg` values (ended effects and events) back to the link.
+
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use fazbotage_protocol::effect::EffectRequest;
+use fazbotage_protocol::message::{AgentMsg, EventKind, ResultStatus};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::effect::Ctx;
+use crate::platform::HOTKEY_KILLSWITCH;
+use crate::runner::Runner;
+
+/// A command from the link to the engine.
+pub enum EngineCmd {
+    Submit {
+        req_id: u64,
+        request: EffectRequest,
+        expires_at: u64,
+        by_user: String,
+        reply: oneshot::Sender<(ResultStatus, Option<String>)>,
+    },
+}
+
+/// The engine state. Call `step` in a loop, or `run` on its own thread.
+pub struct Engine {
+    pub runner: Runner,
+    pub ctx: Ctx,
+    cmds: mpsc::Receiver<EngineCmd>,
+    out: mpsc::UnboundedSender<AgentMsg>,
+    hotkeys: Option<Receiver<usize>>,
+}
+
+impl Engine {
+    pub fn new(
+        runner: Runner,
+        ctx: Ctx,
+        cmds: mpsc::Receiver<EngineCmd>,
+        out: mpsc::UnboundedSender<AgentMsg>,
+        hotkeys: Option<Receiver<usize>>,
+    ) -> Engine {
+        Engine {
+            runner,
+            ctx,
+            cmds,
+            out,
+            hotkeys,
+        }
+    }
+
+    /// Does one round of work. Returns false when the link is gone.
+    pub fn step(&mut self) -> bool {
+        self.read_hotkeys();
+        loop {
+            match self.cmds.try_recv() {
+                Ok(EngineCmd::Submit {
+                    req_id,
+                    request,
+                    expires_at,
+                    by_user,
+                    reply,
+                }) => {
+                    let id = request.id();
+                    let result = self
+                        .runner
+                        .submit(req_id, request, expires_at, &mut self.ctx);
+                    tracing::info!(req_id, effect = %id, by_user, status = result.0.as_str(), "request");
+                    let _ = reply.send(result);
+                }
+                Err(mpsc::error::TryRecvError::Empty) => break,
+                Err(mpsc::error::TryRecvError::Disconnected) => return false,
+            }
+        }
+        for req_id in self.runner.tick(&mut self.ctx) {
+            let _ = self.out.send(AgentMsg::EffectEnded { req_id });
+        }
+        true
+    }
+
+    fn read_hotkeys(&mut self) {
+        let Some(rx) = self.hotkeys.as_ref() else {
+            return;
+        };
+        let presses: Vec<usize> = rx.try_iter().collect();
+        for index in presses {
+            if index == HOTKEY_KILLSWITCH {
+                self.toggle_killswitch();
+            }
+        }
+    }
+
+    /// Turns the kill switch on or off, and reports it to the bot.
+    pub fn toggle_killswitch(&mut self) {
+        let on = !self.runner.killswitch();
+        for req_id in self.runner.set_killswitch(on, &mut self.ctx) {
+            let _ = self.out.send(AgentMsg::EffectEnded { req_id });
+        }
+        let kind = if on {
+            EventKind::KillswitchOn
+        } else {
+            EventKind::KillswitchOff
+        };
+        let _ = self.out.send(AgentMsg::Event { kind });
+        tracing::warn!(on, "kill switch");
+        println!(
+            "Kill switch {}.",
+            if on { "ON: all effects are off" } else { "OFF" }
+        );
+    }
+
+    /// Runs `step` each 16 ms until the link is gone.
+    pub fn run(mut self) {
+        while self.step() {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        self.runner.revert_all(&mut self.ctx);
+    }
+}
