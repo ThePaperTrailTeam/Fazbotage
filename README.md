@@ -1,20 +1,64 @@
-![Fazbotage](docs/banner.png)
+<div align="center">
 
-# Fazbotage
+<img src="docs/banner.png" alt="Fazbotage: the title in orange pixel letters beside a security camera view full of TV static, with a red low-battery icon and the text PWR 4%" width="760">
 
-Fazbotage lets the members of your Discord server sabotage your FNaF World
-run in real time. They spend Faz-Tokens in a Discord shop. A moment later,
-your arrow keys reverse, TV static covers the screen, or the enemy gets
-full HP back.
+### Your Discord sabotages the run.
 
-## How it works
+_A Discord bot and a Windows agent for FNaF World streams_
+
+**Fazbotage lets your Discord server sabotage your FNaF World run in real
+time.** Viewers earn Faz-Tokens while they watch your stream. They spend them
+in a Discord shop. A moment later, your arrow keys reverse, TV static covers
+the screen, or the enemy gets full HP back.
+
+| 14 | 7 | 4 | 267 |
+|:---:|:---:|:---:|:---:|
+| effects | effects that change game memory | price tiers | tests |
+
+![FNaF World](https://img.shields.io/badge/fnaf_world-clickteam-7a1f1f?style=for-the-badge)
+![Windows](https://img.shields.io/badge/windows-10_%7C_11-1f5fc4?style=for-the-badge&logo=windows&logoColor=ffffff)
+![Discord](https://img.shields.io/badge/discord-bot-5865f2?style=for-the-badge&logo=discord&logoColor=ffffff)
+![Rust](https://img.shields.io/badge/rust-1.100-b7410e?style=for-the-badge&logo=rust&logoColor=ffffff)
+![SQLite](https://img.shields.io/badge/sqlite-storage-3a6e8f?style=for-the-badge&logo=sqlite&logoColor=ffffff)
+[![GPL-3.0 licence](https://img.shields.io/badge/gpl--3.0_licence-3a3f47?style=for-the-badge)](LICENSE)
+[![Ko-fi](https://img.shields.io/badge/ko--fi-support_this_project-f26a1b?style=for-the-badge&logo=ko-fi&logoColor=ffffff)](https://ko-fi.com/stivengjekaj)
+
+<p align="center">
+  <a href="#overview"><b>Overview</b></a> |
+  <a href="#effects"><b>Effects</b></a> |
+  <a href="#faz-tokens"><b>Faz-Tokens</b></a> |
+  <a href="#set-up"><b>Set up</b></a> |
+  <a href="#run"><b>Run</b></a> |
+  <a href="#commands"><b>Commands</b></a> |
+  <a href="docs/cheat-engine.md"><b>Cheat Engine</b></a> |
+  <a href="docs/adding-an-effect.md"><b>New effects</b></a>
+</p>
+
+</div>
+
+---
+
+> [!NOTE]
+> **Fazbotage is in development.** All the features are in the code, and
+> the 267 tests pass on macOS. The agent builds for Windows, but it has not
+> run on Windows yet. Expect faults in the keyboard hook, the overlay and the
+> memory effects until the first test on a real game PC.
+
+> [!IMPORTANT]
+> This is a fan project. It is not from the makers of FNaF World. The
+> repository holds no file, art or sound of the game. You need your own
+> copy of the game, and your own jumpscare image and sound.
+
+---
+
+## Overview
 
 Fazbotage has two programs. Both run on the game PC.
 
 - **The bot** (`fazbotage-bot`) runs the shop in Discord. It keeps the
   Faz-Token balances, the cooldowns and the logs in SQLite.
-- **The agent** (`fazbotage-agent`) runs the effects on the game PC. It
-  reads and writes game memory, shows the overlay, and changes your keys.
+- **The agent** (`fazbotage-agent`) runs the effects. It changes your keys,
+  shows the overlay, and reads and writes game memory.
 
 ```
 Discord  <-->  fazbotage-bot  <-- WebSocket on 127.0.0.1 -->  fazbotage-agent  -->  FNaF World
@@ -45,7 +89,8 @@ fixed limits. It never runs a command from the network.
 | `hard_mode` | Turns on Hard mode. ULTIMATE. | Overworld |
 
 The last seven effects write game memory. They need an address file for
-your game build. See [docs/cheat-engine.md](docs/cheat-engine.md).
+your game build. [docs/cheat-engine.md](docs/cheat-engine.md) shows how to
+make it.
 
 ## Faz-Tokens
 
@@ -56,7 +101,7 @@ your game build. See [docs/cheat-engine.md](docs/cheat-engine.md).
   An ULTIMATE effect needs a pool: several users chip in together.
 - If an effect does not run, the user gets the Faz-Tokens back.
 
-## Counterplay
+### Counterplay
 
 - **Kill switch** (Ctrl+Alt+F12): stops all active effects at once and
   refuses new ones. Press it again to open the shop.
@@ -66,7 +111,7 @@ your game build. See [docs/cheat-engine.md](docs/cheat-engine.md).
 - **Cooldowns**: one for the whole shop, one for each user, and one for each
   effect.
 
-## Safety
+### Safety
 
 - The bot listens only on `127.0.0.1`. The agent connects only to this PC.
 - The agent and the bot prove a shared secret with a challenge and an HMAC.
@@ -74,41 +119,25 @@ your game build. See [docs/cheat-engine.md](docs/cheat-engine.md).
 - The agent writes memory only when the game state is stable, and it reads
   each value back after the write. If the exe hash matches no address
   table, all memory effects stay off.
-- Fazbotage ships no art or sound from the game.
 
-## Requirements
-
-- Windows 10 or 11 for the agent.
-- Rust 1.100 or later to build.
-- A Discord application with a bot user.
-
-## Build
-
-On Windows:
-
-```bash
-cargo build --release
-```
-
-On a Mac, cross-build the agent with `cargo-xwin`. The first build
-downloads the Microsoft CRT and the Windows SDK (about 1.1 GB):
-
-```bash
-cargo xwin build --release -p fazbotage-agent --target x86_64-pc-windows-msvc
-```
+---
 
 ## Set up
 
-1. Copy `config/agent.example.toml` to `config/agent.toml`.
-2. Copy `config/bot.example.toml` to `config/bot.toml`.
-3. Put the same secret of 32 or more characters in both files.
-4. In `config/bot.toml`, set the bot token, the server ID, the feed channel
+You need Windows 10 or 11 for the agent, Rust 1.100 or later, and a Discord
+application with a bot user.
+
+1. Build: `cargo build --release`.
+2. Copy `config/agent.example.toml` to `config/agent.toml`.
+3. Copy `config/bot.example.toml` to `config/bot.toml`.
+4. Put the same secret of 32 or more characters in both files.
+5. In `config/bot.toml`, set the bot token, the server ID, the feed channel
    ID, the state channel ID and your own user ID (`streamer_id`).
-5. Put your own jumpscare files at `assets/jumpscare.png` and
+6. Put your own jumpscare files at `assets/jumpscare.png` and
    `assets/jumpscare.wav`.
-6. For the memory effects, make `config/addresses.toml`. See
+7. For the memory effects, make `config/addresses.toml` with
    [docs/cheat-engine.md](docs/cheat-engine.md).
-7. Change the costs and the cooldowns in `config/economy.toml` if you want.
+8. Change the costs and the cooldowns in `config/economy.toml` if you want.
 
 ### The Discord application
 
@@ -117,6 +146,15 @@ cargo xwin build --release -p fazbotage-agent --target x86_64-pc-windows-msvc
    Discord sends to every bot.
 3. Invite the bot with the `bot` and `applications.commands` scopes, and the
    permissions to send messages and embeds in the feed and state channels.
+
+### Build on a Mac
+
+Cross-build the agent with `cargo-xwin`. The first build downloads the
+Microsoft CRT and the Windows SDK (about 1.1 GB):
+
+```bash
+cargo xwin build --release -p fazbotage-agent --target x86_64-pc-windows-msvc
+```
 
 ## Run
 
@@ -135,7 +173,19 @@ The agent serves a page at `http://127.0.0.1:7879/`. Add it to OBS as a
 browser source over the game. It shows the incoming sabotages and your
 shield count. Start the agent with `--no-obs` to turn it off.
 
-## Discord commands
+### Test mode
+
+Test mode runs each effect on your PC, one at a time, without Discord:
+
+```bash
+fazbotage-agent test
+```
+
+---
+
+## Commands
+
+### Discord
 
 | Command | Who | What it does |
 |---|---|---|
@@ -150,7 +200,7 @@ shield count. Start the agent with `--no-obs` to turn it off.
 | `/admin ban user:<user>`, `/admin unban` | Streamer, admins | Blocks a user from the shop. |
 | `/admin give user:<user> amount:<n>` | Streamer, admins | Gives or takes Faz-Tokens. |
 
-## Agent commands
+### Agent
 
 | Command | What it does |
 |---|---|
@@ -160,9 +210,14 @@ shield count. Start the agent with `--no-obs` to turn it off.
 | `fazbotage-agent hash --exe <path>` | Prints the hash of a game exe, for the address file. |
 | `fazbotage-agent state` | Prints the game state each second, to check the address file. |
 
+---
+
 ## Add an effect
 
-See [docs/adding-an-effect.md](docs/adding-an-effect.md).
+[docs/adding-an-effect.md](docs/adding-an-effect.md) shows the four places
+to change: the protocol allowlist, the agent, the bot, and the economy file.
+
+---
 
 ## Licence
 
