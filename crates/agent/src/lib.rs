@@ -12,6 +12,7 @@ pub mod engine;
 pub mod factory;
 pub mod input;
 pub mod link;
+pub mod memory;
 pub mod overlay;
 pub mod platform;
 pub mod runner;

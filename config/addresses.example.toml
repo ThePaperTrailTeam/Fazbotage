@@ -1,0 +1,41 @@
+# Copy this file to config/addresses.toml and fill it in with Cheat Engine.
+# docs/cheat-engine.md has the steps.
+#
+# Each table is for one build of the game. Its key is the SHA-256 of the
+# game exe. Run `fazbotage-agent hash` to print the hash of your exe.
+# If no table matches the exe, the agent turns off all memory effects.
+
+[builds.0000000000000000000000000000000000000000000000000000000000000000]
+label = "Steam build"
+module = "FNaF World.exe"
+
+# The values of `frame` in a battle and in the overworld. Any other value
+# counts as a transition, and memory effects wait.
+frame_battle = [0]
+frame_overworld = [0]
+
+# The lowest and the highest character ID, for randomize_party.
+party_id_range = [0, 0]
+# The value of an empty chip slot.
+chip_none = 0
+
+# A field is a pointer chain. The first offset is from the module base.
+# Each later offset is from the pointer that the step before reads.
+# Cheat Engine shows a chain as "FNaF World.exe"+5A0C4 -> 1C -> 8.
+[builds.0000000000000000000000000000000000000000000000000000000000000000.fields.frame]
+chain = [0x0, 0x0]
+type = "i32"            # i32, u8 or f64
+range = [0, 200]        # values outside the range count as not valid
+
+# An array: `count` items, `stride` bytes apart.
+[builds.0000000000000000000000000000000000000000000000000000000000000000.fields.party_hp]
+chain = [0x0, 0x0]
+type = "i32"
+range = [0, 9999]
+count = 8
+stride = 4
+
+# The other fields are optional. A missing field turns off only the effects
+# that need it: in_battle, turn, hard_mode, party_id, party_max_hp,
+# enemy_hp, enemy_max_hp, enemy_count, chip, encounter_counter,
+# battles_won, wipes.
