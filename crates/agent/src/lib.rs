@@ -8,4 +8,5 @@ pub mod config;
 pub mod effect;
 pub mod effects;
 pub mod input;
+pub mod overlay;
 pub mod runner;

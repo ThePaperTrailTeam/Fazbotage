@@ -4,8 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use fazbotage_protocol::effect::{EffectId, EffectRequest};
 
+use crate::effects::overlay::SoundSink;
 use crate::input::KeySink;
 use crate::input::filter::InputFilter;
+use crate::overlay::OverlaySink;
 
 /// The reason that an effect cannot start now.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -29,6 +31,10 @@ pub struct Ctx {
     pub input: Option<Arc<Mutex<InputFilter>>>,
     /// Injects key events, for example the key-ups on a revert.
     pub keys: Option<Box<dyn KeySink>>,
+    /// Sends layers to the overlay window.
+    pub overlay: Option<Box<dyn OverlaySink>>,
+    /// Plays the jumpscare sound.
+    pub sound: Option<Box<dyn SoundSink>>,
 }
 
 /// One effect. The factory gives each effect its parameters.

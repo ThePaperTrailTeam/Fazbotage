@@ -21,6 +21,7 @@ fn ctx() -> (Ctx, Arc<Mutex<InputFilter>>, RecordSink) {
     let ctx = Ctx {
         input: Some(filter.clone()),
         keys: Some(Box::new(sink.clone())),
+        ..Ctx::default()
     };
     (ctx, filter, sink)
 }
