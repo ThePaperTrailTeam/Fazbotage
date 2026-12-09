@@ -1,1 +1,120 @@
-fn main() {}
+//! The Fazbotage agent program.
+
+use std::path::Path;
+use std::process::ExitCode;
+use std::thread;
+use std::time::Duration;
+
+use fazbotage_agent::cli::{Command, parse_args};
+use fazbotage_agent::clock::SystemClock;
+use fazbotage_agent::config::{self, AgentConfig};
+use fazbotage_agent::effects::overlay::load_image;
+use fazbotage_agent::factory::RealFactory;
+use fazbotage_agent::platform::{self, HOTKEY_KILLSWITCH, Platform};
+use fazbotage_agent::runner::Runner;
+use fazbotage_protocol::effect::{EffectId, EffectRequest};
+
+/// The configuration for the test mode when no file exists. The test mode
+/// does not connect to the bot, so it does not use the secret.
+const TEST_DEFAULTS: &str =
+    "bot_url = \"ws://127.0.0.1:7878\"\nsecret = \"test-mode-does-not-use-this-secret-value\"\n";
+
+fn main() -> ExitCode {
+    let cmd = match parse_args(std::env::args_os()) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = e.print();
+            return ExitCode::from(2);
+        }
+    };
+    let result = match cmd {
+        Command::Test { effect, config } => run_test(effect, &config),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn load_config(path: &Path, allow_default: bool) -> Result<AgentConfig, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => config::load(&text).map_err(|e| format!("{}: {e}", path.display())),
+        Err(_) if allow_default => {
+            println!(
+                "No file at {}. The test mode uses the default values.",
+                path.display()
+            );
+            config::load(TEST_DEFAULTS).map_err(|e| e.to_string())
+        }
+        Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+    }
+}
+
+fn make_runner(cfg: &AgentConfig) -> Runner {
+    let image = load_image(&cfg.jumpscare_image);
+    if image.is_none() {
+        println!(
+            "No jumpscare image at {}. The jumpscare stays off until you add your own PNG.",
+            cfg.jumpscare_image.display()
+        );
+    }
+    let factory = RealFactory::new(
+        image,
+        cfg.jumpscare_image.clone(),
+        cfg.jumpscare_sound.clone(),
+    );
+    Runner::new(Box::new(factory), Box::new(SystemClock))
+}
+
+/// Reads the hotkey presses. Returns false if the kill switch is on.
+fn handle_hotkeys(p: &mut Platform, runner: &mut Runner) -> bool {
+    while let Ok(index) = p.hotkeys.try_recv() {
+        if index == HOTKEY_KILLSWITCH {
+            let on = !runner.killswitch();
+            runner.set_killswitch(on, &mut p.ctx);
+            println!(
+                "Kill switch {}.",
+                if on { "ON: all effects are off" } else { "OFF" }
+            );
+        }
+    }
+    !runner.killswitch()
+}
+
+fn run_test(only: Option<EffectId>, config_path: &Path) -> Result<(), String> {
+    let cfg = load_config(config_path, true)?;
+    let mut p = platform::start(&cfg)?;
+    let mut runner = make_runner(&cfg);
+    println!(
+        "Test mode. Press {} to turn all effects off.",
+        cfg.killswitch_hotkey
+    );
+
+    let ids: Vec<EffectId> = match only {
+        Some(id) => vec![id],
+        None => EffectId::all().to_vec(),
+    };
+    for (n, id) in ids.iter().enumerate() {
+        let req = EffectRequest::sample(*id);
+        let expires = runner.now_ms() + 5_000;
+        let (status, reason) = runner.submit(n as u64 + 1, req, expires, &mut p.ctx);
+        match reason {
+            Some(r) => println!("{id}: {} ({r})", status.as_str()),
+            None => println!("{id}: {}", status.as_str()),
+        }
+        while runner.is_active(*id) {
+            if !handle_hotkeys(&mut p, &mut runner) {
+                break;
+            }
+            runner.tick(&mut p.ctx);
+            thread::sleep(Duration::from_millis(16));
+        }
+        handle_hotkeys(&mut p, &mut runner);
+        thread::sleep(Duration::from_millis(800));
+    }
+    println!("Test mode done.");
+    Ok(())
+}

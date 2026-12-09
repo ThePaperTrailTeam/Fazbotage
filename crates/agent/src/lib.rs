@@ -3,12 +3,15 @@
 //! The agent runs on the game PC. It accepts only effects on the protocol
 //! allowlist. It never runs a command from the network.
 
+pub mod cli;
 pub mod clock;
 pub mod config;
 pub mod effect;
 pub mod effects;
+pub mod factory;
 pub mod input;
 pub mod overlay;
+pub mod platform;
 pub mod runner;
 pub mod window_mover;
 #[cfg(windows)]
