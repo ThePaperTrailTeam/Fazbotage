@@ -36,10 +36,21 @@ async fn main() -> anyhow::Result<()> {
     let link = AgentLink::bind(cfg.link_addr, cfg.secret.clone()).await?;
     tracing::info!("waiting for the agent on {}", link.local_addr());
 
+    let income_pool = pool.clone();
     let shop = Arc::new(Shop::new(link.clone(), pool, cfg.global_cooldown_s));
     let feed = serenity::ChannelId::new(cfg.feed_channel_id);
     let guild = serenity::GuildId::new(cfg.guild_id);
     let state_channel = cfg.state_channel_id;
+    let streamer = cfg.streamer_id;
+    let econ_path = std::env::args_os()
+        .nth(2)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "config/economy.toml".into());
+    let econ_text = std::fs::read_to_string(&econ_path)
+        .with_context(|| format!("cannot read {}", econ_path.display()))?;
+    let economy = fazbotage_bot::economy::config::load_economy(&econ_text)
+        .with_context(|| format!("{} is not valid", econ_path.display()))?;
+    let income_per_minute = economy.income_per_minute;
     let state_interval = std::time::Duration::from_secs(cfg.state_embed_interval_s);
 
     let framework = poise::Framework::builder()
@@ -63,6 +74,7 @@ async fn main() -> anyhow::Result<()> {
                 poise::builtins::register_in_guild(ctx, &framework.options().commands, guild)
                     .await?;
                 spawn_agent_events(ctx.clone(), link.clone(), feed);
+                spawn_income(ctx.clone(), income_pool, guild, streamer, income_per_minute);
                 if let Some(id) = state_channel {
                     spawn_state_embed(
                         ctx.clone(),
@@ -165,6 +177,68 @@ fn spawn_state_embed(
                         }
                     }
                 }
+            }
+        }
+    });
+}
+
+/// Pays watch-time income each minute to the users in the voice channel of
+/// the streamer, while the streamer shares the screen.
+fn spawn_income(
+    ctx: serenity::Context,
+    db: sqlx::SqlitePool,
+    guild: serenity::GuildId,
+    streamer: u64,
+    amount: i64,
+) {
+    use fazbotage_bot::economy::income::{VoiceMember, earners};
+    if streamer == 0 || amount <= 0 {
+        tracing::warn!("streamer_id is 0, so watch-time income is off");
+        return;
+    }
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            let (streaming, channel, members) = {
+                let Some(g) = ctx.cache.guild(guild) else {
+                    continue;
+                };
+                let me = g.voice_states.get(&serenity::UserId::new(streamer));
+                let streaming = me.and_then(|v| v.self_stream).unwrap_or(false);
+                let channel = me.and_then(|v| v.channel_id).map(|c| c.to_string());
+                let members: Vec<VoiceMember> = g
+                    .voice_states
+                    .values()
+                    .filter_map(|v| {
+                        let ch = v.channel_id?;
+                        let is_bot = v
+                            .member
+                            .as_ref()
+                            .map(|m| m.user.bot)
+                            .or_else(|| g.members.get(&v.user_id).map(|m| m.user.bot))
+                            .unwrap_or(false);
+                        Some(VoiceMember {
+                            user_id: v.user_id.to_string(),
+                            channel_id: ch.to_string(),
+                            is_bot,
+                        })
+                    })
+                    .collect();
+                (streaming, channel, members)
+            };
+            let ids = earners(
+                &streamer.to_string(),
+                streaming,
+                channel.as_deref(),
+                &members,
+            );
+            let now = fazbotage_bot::shop::now_ms() as i64;
+            if let Err(e) =
+                fazbotage_bot::economy::wallet::credit(&db, &ids, amount, "watch time", now).await
+            {
+                tracing::error!("cannot pay watch-time income: {e}");
             }
         }
     });

@@ -8,6 +8,10 @@ discord_token = "PASTE-YOUR-BOT-TOKEN-HERE"
 guild_id = 0
 feed_channel_id = 0
 
+# Your own Discord user ID. Users in your voice channel earn Faz-Tokens
+# while you share your screen.
+streamer_id = 0
+
 # The shared secret. Use the same value in config/agent.toml.
 secret = "CHANGE-ME-TO-A-RANDOM-TEXT-OF-32-OR-MORE-CHARACTERS"
 

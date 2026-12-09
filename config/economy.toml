@@ -1,0 +1,103 @@
+# The Fazbotage economy. The bot reads this file at start.
+# Points are named Faz-Tokens.
+
+# Faz-Tokens for each minute in the voice channel of the streamer, while the
+# streamer shares the screen.
+income_per_minute = 10
+
+# Faz-Tokens for each earner when the streamer loses a fight (a wipe).
+loss_bonus = 50
+
+# Cooldowns, in seconds.
+global_cooldown_s = 10   # between any two sabotages
+user_cooldown_s = 30     # between two sabotages of one user
+
+# After a wipe, effects in these categories wait this long.
+mercy_after_wipe_s = 30
+mercy_categories = ["hp"]
+
+# An open pool for an ULTIMATE effect closes after this time and refunds all.
+pool_timeout_s = 120
+
+# The most shields that the streamer can hold.
+shield_max = 3
+
+[tiers]
+cheap = 25
+medium = 75
+expensive = 200
+ultimate = 1000
+
+# Each effect: its tier, its category, and its own cooldown in seconds.
+# Add `cost = 30` to override the tier price. Remove an effect to stop
+# selling it. Categories: input, overlay, hp, party, world.
+
+[effects.reverse_arrows]
+tier = "cheap"
+category = "input"
+cooldown_s = 60
+
+[effects.lock_key]
+tier = "cheap"
+category = "input"
+cooldown_s = 45
+
+[effects.input_delay]
+tier = "medium"
+category = "input"
+cooldown_s = 90
+
+[effects.tv_static]
+tier = "cheap"
+category = "overlay"
+cooldown_s = 30
+
+[effects.screen_shake]
+tier = "cheap"
+category = "overlay"
+cooldown_s = 30
+
+[effects.low_battery]
+tier = "cheap"
+category = "overlay"
+cooldown_s = 45
+
+[effects.jumpscare]
+tier = "medium"
+category = "overlay"
+cooldown_s = 120
+
+[effects.heal_enemy]
+tier = "expensive"
+category = "hp"
+cooldown_s = 120
+
+[effects.one_hp]
+tier = "expensive"
+category = "hp"
+cooldown_s = 120
+
+[effects.swap_party]
+tier = "medium"
+category = "party"
+cooldown_s = 90
+
+[effects.unequip_chip]
+tier = "medium"
+category = "party"
+cooldown_s = 90
+
+[effects.randomize_party]
+tier = "ultimate"
+category = "party"
+cooldown_s = 600
+
+[effects.force_encounter]
+tier = "medium"
+category = "world"
+cooldown_s = 120
+
+[effects.hard_mode]
+tier = "ultimate"
+category = "world"
+cooldown_s = 1800

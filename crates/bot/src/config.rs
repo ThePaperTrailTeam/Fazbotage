@@ -21,6 +21,8 @@ pub enum ConfigError {
 struct Raw {
     discord_token: String,
     guild_id: u64,
+    #[serde(default)]
+    streamer_id: u64,
     feed_channel_id: u64,
     secret: String,
     #[serde(default = "default_link_addr")]
@@ -53,6 +55,8 @@ fn default_db() -> String {
 pub struct BotConfig {
     pub discord_token: String,
     pub guild_id: u64,
+    /// The Discord user ID of the streamer. 0 turns watch-time income off.
+    pub streamer_id: u64,
     pub feed_channel_id: u64,
     pub secret: Secret,
     pub link_addr: SocketAddr,
@@ -74,6 +78,7 @@ pub fn load(text: &str) -> Result<BotConfig, ConfigError> {
         secret: Secret::from_text(&raw.secret)?,
         discord_token: raw.discord_token,
         guild_id: raw.guild_id,
+        streamer_id: raw.streamer_id,
         feed_channel_id: raw.feed_channel_id,
         link_addr: raw.link_addr,
         global_cooldown_s: raw.global_cooldown_s,

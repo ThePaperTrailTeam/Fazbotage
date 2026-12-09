@@ -7,6 +7,7 @@ pub mod commands;
 pub mod config;
 pub mod cooldown;
 pub mod db;
+pub mod economy;
 pub mod link;
 pub mod shop;
 pub mod state_embed;
