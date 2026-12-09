@@ -5,7 +5,9 @@ use fazbotage_bot::economy::config::load_economy;
 use fazbotage_bot::economy::decide::Deny;
 use fazbotage_bot::economy::wallet::{credit, user};
 use fazbotage_bot::link::LinkError;
-use fazbotage_bot::shop::{EffectSender, Outcome, Overrides, Shop, build_request, outcome_text};
+use fazbotage_bot::shop::{
+    EffectSender, Outcome, Overrides, Shop, build_request, now_ms, outcome_text,
+};
 use fazbotage_protocol::effect::{EffectId, EffectRequest, Key, LockKey, TvStatic};
 use fazbotage_protocol::message::ResultStatus;
 
@@ -277,4 +279,16 @@ async fn pool_fire_during_cooldown_refunds() {
         1,
         "the pool did not reach the agent"
     );
+}
+
+#[tokio::test]
+async fn wipe_starts_mercy_and_pays_bonus() {
+    let s = shop(Ok((ResultStatus::Applied, None)), 0).await;
+    s.on_wipe(&["a".to_string(), "b".to_string()], now_ms())
+        .await
+        .unwrap();
+    assert_eq!(user(&s.db, "a").await.unwrap().balance, 50);
+    assert_eq!(user(&s.db, "b").await.unwrap().balance, 50);
+    let mercy_until = s.state.lock().unwrap().cooldowns.mercy_until;
+    assert!(mercy_until >= now_ms() + 29_000);
 }

@@ -78,7 +78,14 @@ async fn main() -> anyhow::Result<()> {
             Box::pin(async move {
                 poise::builtins::register_in_guild(ctx, &framework.options().commands, guild)
                     .await?;
-                spawn_agent_events(ctx.clone(), link.clone(), feed);
+                spawn_agent_events(
+                    ctx.clone(),
+                    link.clone(),
+                    feed,
+                    shop.clone(),
+                    guild,
+                    streamer,
+                );
                 spawn_income(ctx.clone(), income_pool, guild, streamer, income_per_minute);
                 spawn_pool_expiry(ctx.clone(), shop.clone(), feed);
                 if let Some(id) = state_channel {
@@ -103,21 +110,54 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Posts the kill switch changes to the feed.
-fn spawn_agent_events(ctx: serenity::Context, link: AgentLink, feed: serenity::ChannelId) {
+/// Posts game and agent events to the feed. A wipe starts the mercy window
+/// and pays the loss bonus.
+fn spawn_agent_events(
+    ctx: serenity::Context,
+    link: AgentLink,
+    feed: serenity::ChannelId,
+    shop: Arc<Shop>,
+    guild: serenity::GuildId,
+    streamer: u64,
+) {
     let mut events = link.events();
     tokio::spawn(async move {
-        while let Ok(msg) = events.recv().await {
-            let text = match msg {
-                AgentMsg::Event {
-                    kind: EventKind::KillswitchOn,
-                } => "The streamer pulled the kill switch. The shop is closed.",
-                AgentMsg::Event {
-                    kind: EventKind::KillswitchOff,
-                } => "The kill switch is off. The shop is open again.",
-                _ => continue,
+        loop {
+            let msg = match events.recv().await {
+                Ok(m) => m,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return,
             };
-            commands::say(&ctx, feed, text.to_string()).await;
+            let AgentMsg::Event { kind } = msg else {
+                continue;
+            };
+            let text = match kind {
+                EventKind::KillswitchOn => {
+                    "The streamer pulled the kill switch. The shop is closed.".to_string()
+                }
+                EventKind::KillswitchOff => {
+                    "The kill switch is off. The shop is open again.".to_string()
+                }
+                EventKind::ShieldUsed => "A streamer shield blocked a sabotage.".to_string(),
+                EventKind::ShieldEarned => {
+                    "The streamer won a battle and earned a shield.".to_string()
+                }
+                EventKind::BattleWon => continue,
+                EventKind::Wipe => {
+                    let ids = voice_earners(&ctx, guild, streamer);
+                    let now = fazbotage_bot::shop::now_ms();
+                    if let Err(e) = shop.on_wipe(&ids, now).await {
+                        tracing::error!("cannot pay the loss bonus: {e}");
+                    }
+                    format!(
+                        "The streamer wiped! {} watchers get {} Faz-Tokens. HP effects wait {} s.",
+                        ids.len(),
+                        shop.economy.loss_bonus,
+                        shop.economy.mercy_after_wipe_s
+                    )
+                }
+            };
+            commands::say(&ctx, feed, text).await;
         }
     });
 }
@@ -197,7 +237,6 @@ fn spawn_income(
     streamer: u64,
     amount: i64,
 ) {
-    use fazbotage_bot::economy::income::{VoiceMember, earners};
     if streamer == 0 || amount <= 0 {
         tracing::warn!("streamer_id is 0, so watch-time income is off");
         return;
@@ -207,39 +246,7 @@ fn spawn_income(
         tick.tick().await;
         loop {
             tick.tick().await;
-            let (streaming, channel, members) = {
-                let Some(g) = ctx.cache.guild(guild) else {
-                    continue;
-                };
-                let me = g.voice_states.get(&serenity::UserId::new(streamer));
-                let streaming = me.and_then(|v| v.self_stream).unwrap_or(false);
-                let channel = me.and_then(|v| v.channel_id).map(|c| c.to_string());
-                let members: Vec<VoiceMember> = g
-                    .voice_states
-                    .values()
-                    .filter_map(|v| {
-                        let ch = v.channel_id?;
-                        let is_bot = v
-                            .member
-                            .as_ref()
-                            .map(|m| m.user.bot)
-                            .or_else(|| g.members.get(&v.user_id).map(|m| m.user.bot))
-                            .unwrap_or(false);
-                        Some(VoiceMember {
-                            user_id: v.user_id.to_string(),
-                            channel_id: ch.to_string(),
-                            is_bot,
-                        })
-                    })
-                    .collect();
-                (streaming, channel, members)
-            };
-            let ids = earners(
-                &streamer.to_string(),
-                streaming,
-                channel.as_deref(),
-                &members,
-            );
+            let ids = voice_earners(&ctx, guild, streamer);
             let now = fazbotage_bot::shop::now_ms() as i64;
             if let Err(e) =
                 fazbotage_bot::economy::wallet::credit(&db, &ids, amount, "watch time", now).await
@@ -248,6 +255,45 @@ fn spawn_income(
             }
         }
     });
+}
+
+/// Returns the users that earn now: the people in the voice channel of the
+/// streamer, while the streamer shares the screen.
+fn voice_earners(ctx: &serenity::Context, guild: serenity::GuildId, streamer: u64) -> Vec<String> {
+    use fazbotage_bot::economy::income::{VoiceMember, earners};
+    if streamer == 0 {
+        return Vec::new();
+    }
+    let Some(g) = ctx.cache.guild(guild) else {
+        return Vec::new();
+    };
+    let me = g.voice_states.get(&serenity::UserId::new(streamer));
+    let streaming = me.and_then(|v| v.self_stream).unwrap_or(false);
+    let channel = me.and_then(|v| v.channel_id).map(|c| c.to_string());
+    let members: Vec<VoiceMember> = g
+        .voice_states
+        .values()
+        .filter_map(|v| {
+            let ch = v.channel_id?;
+            let is_bot = v
+                .member
+                .as_ref()
+                .map(|m| m.user.bot)
+                .or_else(|| g.members.get(&v.user_id).map(|m| m.user.bot))
+                .unwrap_or(false);
+            Some(VoiceMember {
+                user_id: v.user_id.to_string(),
+                channel_id: ch.to_string(),
+                is_bot,
+            })
+        })
+        .collect();
+    earners(
+        &streamer.to_string(),
+        streaming,
+        channel.as_deref(),
+        &members,
+    )
 }
 
 /// Closes and refunds each pool that ran out of time.

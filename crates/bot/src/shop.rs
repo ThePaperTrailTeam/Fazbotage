@@ -12,7 +12,7 @@ use sqlx::SqlitePool;
 
 use crate::db;
 use crate::economy::config::EconomyConfig;
-use crate::economy::decide::{Cooldowns, Deny, check_timing, decide, start_cooldowns};
+use crate::economy::decide::{Cooldowns, Deny, check_timing, decide, start_cooldowns, start_mercy};
 use crate::economy::pool;
 use crate::economy::wallet;
 use crate::link::{AgentLink, LinkError};
@@ -395,6 +395,22 @@ impl<S: EffectSender> Shop<S> {
             tracing::error!("cannot log the pool sabotage: {e}");
         }
         fired
+    }
+
+    /// Reacts to a wipe: it starts the mercy window and pays the loss bonus
+    /// to the users that earn now.
+    pub async fn on_wipe(&self, earners: &[String], now: u64) -> Result<(), sqlx::Error> {
+        if let Ok(mut st) = self.state.lock() {
+            start_mercy(&mut st.cooldowns, &self.economy, now);
+        }
+        wallet::credit(
+            &self.db,
+            earners,
+            self.economy.loss_bonus,
+            "loss bonus",
+            now as i64,
+        )
+        .await
     }
 
     /// Puts back the cooldowns of one purchase that did not run.
