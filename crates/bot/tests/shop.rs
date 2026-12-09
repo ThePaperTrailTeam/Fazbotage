@@ -215,3 +215,66 @@ async fn admin_override_sets_price() {
     assert_eq!(s.price(EffectId::TvStatic), Some(5));
     assert_eq!(s.purchase("u", tv()).await, Outcome::Applied { cost: 5 });
 }
+
+#[tokio::test]
+async fn full_pool_fires_once() {
+    use fazbotage_bot::economy::pool::{chip_in, get_pool, open_pool};
+    use fazbotage_bot::shop::PoolFire;
+    let s = shop(Ok((ResultStatus::Applied, None)), 1000).await;
+    let params = serde_json::to_string(&EffectRequest::HardMode).unwrap();
+    let id = open_pool(&s.db, "hard_mode", &params, 300, 0)
+        .await
+        .unwrap();
+    chip_in(&s.db, id, "u", 300, 1).await.unwrap();
+    assert_eq!(s.fire_pool(id).await, PoolFire::Applied);
+    assert_eq!(get_pool(&s.db, id).await.unwrap().unwrap().status, "fired");
+    assert_eq!(user(&s.db, "u").await.unwrap().balance, 700);
+    assert_eq!(*s.sender.calls.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn rejected_pool_refunds_all_shares() {
+    use fazbotage_bot::economy::pool::{chip_in, get_pool, open_pool};
+    use fazbotage_bot::shop::PoolFire;
+    let s = shop(
+        Ok((ResultStatus::InvalidState, Some("in a battle".into()))),
+        1000,
+    )
+    .await;
+    credit(&s.db, &["v".to_string()], 200, "gift", 0)
+        .await
+        .unwrap();
+    let params = serde_json::to_string(&EffectRequest::HardMode).unwrap();
+    let id = open_pool(&s.db, "hard_mode", &params, 300, 0)
+        .await
+        .unwrap();
+    chip_in(&s.db, id, "u", 150, 1).await.unwrap();
+    chip_in(&s.db, id, "v", 150, 2).await.unwrap();
+    assert!(matches!(s.fire_pool(id).await, PoolFire::Refunded(_)));
+    assert_eq!(user(&s.db, "u").await.unwrap().balance, 1000);
+    assert_eq!(user(&s.db, "v").await.unwrap().balance, 200);
+    assert_eq!(get_pool(&s.db, id).await.unwrap().unwrap().status, "failed");
+}
+
+#[tokio::test]
+async fn pool_fire_during_cooldown_refunds() {
+    use fazbotage_bot::economy::pool::{chip_in, open_pool};
+    use fazbotage_bot::shop::PoolFire;
+    let s = shop(Ok((ResultStatus::Applied, None)), 1000).await;
+    assert!(matches!(
+        s.purchase("u", tv()).await,
+        Outcome::Applied { .. }
+    ));
+    let params = serde_json::to_string(&EffectRequest::HardMode).unwrap();
+    let id = open_pool(&s.db, "hard_mode", &params, 300, 0)
+        .await
+        .unwrap();
+    chip_in(&s.db, id, "u", 300, 1).await.unwrap();
+    assert!(matches!(s.fire_pool(id).await, PoolFire::Refunded(_)));
+    assert_eq!(user(&s.db, "u").await.unwrap().balance, 975);
+    assert_eq!(
+        *s.sender.calls.lock().unwrap(),
+        1,
+        "the pool did not reach the agent"
+    );
+}

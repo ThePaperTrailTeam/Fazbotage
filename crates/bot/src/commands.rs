@@ -18,6 +18,10 @@ pub type Context<'a> = poise::Context<'a, Data, Error>;
 
 /// The prefix of each shop button ID.
 pub const BUTTON_PREFIX: &str = "fzb:effect:";
+/// The prefix of each pool button ID: `fzb:pool:<pool id>:<amount>`.
+pub const POOL_PREFIX: &str = "fzb:pool:";
+/// The chip-in amounts on each pool message.
+pub const POOL_AMOUNTS: [i64; 3] = [25, 100, 250];
 
 #[derive(Debug, Clone, Copy, poise::ChoiceParameter)]
 pub enum EffectChoice {
@@ -210,12 +214,155 @@ pub async fn leaderboard(ctx: Context<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Pools of Faz-Tokens for ULTIMATE effects.
+#[poise::command(slash_command, guild_only, subcommands("pool_start"))]
+pub async fn pool(_ctx: Context<'_>) -> Result<(), Error> {
+    Ok(())
+}
+
+/// Opens a pool for an ULTIMATE effect. Everyone can chip in.
+#[poise::command(slash_command, guild_only, rename = "start")]
+pub async fn pool_start(
+    ctx: Context<'_>,
+    #[description = "The ULTIMATE effect"] effect: EffectChoice,
+) -> Result<(), Error> {
+    use crate::economy::config::Tier;
+    let id: EffectId = effect.into();
+    let shop = &ctx.data().shop;
+    let tier = shop.economy.effects.get(&id).map(|e| e.tier);
+    if tier != Some(Tier::Ultimate) {
+        ctx.send(
+            poise::CreateReply::default()
+                .content("That is not an ULTIMATE effect. Buy it directly.")
+                .ephemeral(true),
+        )
+        .await?;
+        return Ok(());
+    }
+    let Some(target) = shop.price(id) else {
+        return Ok(());
+    };
+    let params = serde_json::to_string(&fazbotage_protocol::effect::EffectRequest::sample(id))?;
+    let now = crate::shop::now_ms() as i64;
+    let pool_id =
+        match crate::economy::pool::open_pool(&shop.db, id.as_str(), &params, target, now).await {
+            Ok(p) => p,
+            Err(e) => {
+                ctx.send(
+                    poise::CreateReply::default()
+                        .content(e.to_string())
+                        .ephemeral(true),
+                )
+                .await?;
+                return Ok(());
+            }
+        };
+    let buttons = POOL_AMOUNTS
+        .iter()
+        .map(|a| {
+            serenity::CreateButton::new(format!("{POOL_PREFIX}{pool_id}:{a}"))
+                .label(format!("Chip in {a}"))
+                .style(serenity::ButtonStyle::Primary)
+        })
+        .collect();
+    let minutes = shop.economy.pool_timeout_s / 60;
+    let reply = poise::CreateReply::default()
+        .content(format!(
+            "**ULTIMATE pool: {}.** {target} Faz-Tokens needed. It closes in {minutes} min. If it does not fill, everyone gets their Faz-Tokens back.",
+            id.label()
+        ))
+        .components(vec![serenity::CreateActionRow::Buttons(buttons)]);
+    ctx.send(reply).await?;
+    Ok(())
+}
+
+/// Handles a press of a pool button.
+async fn on_pool_button(
+    ctx: &serenity::Context,
+    data: &Data,
+    press: &serenity::ComponentInteraction,
+    rest: &str,
+) -> Result<(), Error> {
+    use crate::economy::pool::{PoolState, chip_in, get_pool};
+    use crate::shop::PoolFire;
+    let mut parts = rest.split(':');
+    let (Some(Ok(pool_id)), Some(Ok(amount))) = (
+        parts.next().map(str::parse::<i64>),
+        parts.next().map(str::parse::<i64>),
+    ) else {
+        return Ok(());
+    };
+    if !POOL_AMOUNTS.contains(&amount) {
+        return Ok(());
+    }
+    press.defer_ephemeral(&ctx.http).await?;
+    let user = press.user.id;
+    let now = crate::shop::now_ms() as i64;
+    let paused = data.shop.state.lock().map(|s| s.paused).unwrap_or(true);
+    let text = if paused {
+        "The shop is paused.".to_string()
+    } else {
+        match chip_in(&data.shop.db, pool_id, &user.to_string(), amount, now).await {
+            Ok(PoolState::Open { raised, target }) => {
+                format!("You chipped in. The pool has {raised} of {target}.")
+            }
+            Ok(PoolState::Full) => {
+                let effect = get_pool(&data.shop.db, pool_id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|p| p.effect.parse::<EffectId>().ok());
+                let label = effect.map(|e| e.label()).unwrap_or("the effect");
+                match data.shop.fire_pool(pool_id).await {
+                    PoolFire::Applied => {
+                        say(
+                            ctx,
+                            data.feed,
+                            format!("The pool is full. **{label}** hits the streamer."),
+                        )
+                        .await;
+                        "The pool is full. It fired.".into()
+                    }
+                    PoolFire::Shielded => {
+                        say(
+                            ctx,
+                            data.feed,
+                            format!(
+                                "The pool for **{label}** was full, but the streamer had a shield."
+                            ),
+                        )
+                        .await;
+                        "The pool fired, but a shield blocked it.".into()
+                    }
+                    PoolFire::Refunded(why) => {
+                        say(ctx, data.feed, format!("The pool for **{label}** did not run. Everyone got their Faz-Tokens back.")).await;
+                        why
+                    }
+                }
+            }
+            Err(e) => e.to_string(),
+        }
+    };
+    press
+        .create_followup(
+            &ctx.http,
+            serenity::CreateInteractionResponseFollowup::new()
+                .content(text)
+                .ephemeral(true),
+        )
+        .await?;
+    Ok(())
+}
+
 /// Handles a press of a shop button.
 pub async fn on_button(
     ctx: &serenity::Context,
     data: &Data,
     press: &serenity::ComponentInteraction,
 ) -> Result<(), Error> {
+    if let Some(rest) = press.data.custom_id.strip_prefix(POOL_PREFIX) {
+        return on_pool_button(ctx, data, press, rest).await;
+    }
     let Some(name) = press.data.custom_id.strip_prefix(BUTTON_PREFIX) else {
         return Ok(());
     };

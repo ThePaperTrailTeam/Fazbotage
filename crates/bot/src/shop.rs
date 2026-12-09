@@ -12,7 +12,8 @@ use sqlx::SqlitePool;
 
 use crate::db;
 use crate::economy::config::EconomyConfig;
-use crate::economy::decide::{Cooldowns, Deny, decide, start_cooldowns};
+use crate::economy::decide::{Cooldowns, Deny, check_timing, decide, start_cooldowns};
+use crate::economy::pool;
 use crate::economy::wallet;
 use crate::link::{AgentLink, LinkError};
 
@@ -76,6 +77,15 @@ pub enum Outcome {
     Offline,
     /// The agent did not answer in time. The bot gave the tokens back.
     Timeout,
+}
+
+/// The result of a full pool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PoolFire {
+    Applied,
+    Shielded,
+    /// The effect did not run. Each user got the share back.
+    Refunded(String),
 }
 
 /// Values from `/sabotage` that change the sample request.
@@ -314,6 +324,77 @@ impl<S: EffectSender> Shop<S> {
             tracing::error!("cannot log the sabotage: {e}");
         }
         outcome
+    }
+
+    /// Fires a full pool. If the effect does not run, it refunds each share.
+    pub async fn fire_pool(&self, pool_id: i64) -> PoolFire {
+        let now = now_ms();
+        let row = match pool::get_pool(&self.db, pool_id).await {
+            Ok(Some(r)) => r,
+            _ => return PoolFire::Refunded("the pool is gone".into()),
+        };
+        let req: Option<EffectRequest> = serde_json::from_str(&row.params).ok();
+        let Some(req) = req.filter(|r| r.validate().is_ok()) else {
+            let _ = pool::refund_pool(&self.db, pool_id, "failed", now as i64).await;
+            return PoolFire::Refunded("the pool has bad values".into());
+        };
+        let effect = req.id();
+        // Decide under the lock, then release it before any await.
+        let decision: Result<Cooldowns, Deny> = match self.state.lock() {
+            Err(_) => Err(Deny::Paused),
+            Ok(mut st) => {
+                let timing = if st.paused {
+                    Err(Deny::Paused)
+                } else {
+                    // A pool has many owners, so no user cooldown applies.
+                    check_timing(&self.economy, &st.cooldowns, "", effect, now)
+                };
+                timing.map(|()| {
+                    let before = st.cooldowns.clone();
+                    start_cooldowns(&mut st.cooldowns, &self.economy, "", effect, now);
+                    st.cooldowns.user_until.remove("");
+                    before
+                })
+            }
+        };
+        let before = match decision {
+            Ok(b) => b,
+            Err(d) => {
+                let _ = pool::refund_pool(&self.db, pool_id, "failed", now as i64).await;
+                return PoolFire::Refunded(outcome_text(&Outcome::Denied(d)));
+            }
+        };
+        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
+        let params = row.params.clone();
+        let by = format!("pool:{pool_id}");
+        let fired = match self.sender.send_effect(req_id, req, by.clone()).await {
+            Ok((ResultStatus::Applied, _)) => PoolFire::Applied,
+            Ok((ResultStatus::Shielded, _)) => PoolFire::Shielded,
+            Ok((status, reason)) => {
+                PoolFire::Refunded(outcome_text(&Outcome::Refunded(status, reason)))
+            }
+            Err(LinkError::Timeout) => PoolFire::Refunded(outcome_text(&Outcome::Timeout)),
+            Err(_) => PoolFire::Refunded(outcome_text(&Outcome::Offline)),
+        };
+        let status = match &fired {
+            PoolFire::Applied => "applied",
+            PoolFire::Shielded => "shielded",
+            PoolFire::Refunded(_) => "refunded",
+        };
+        if matches!(fired, PoolFire::Refunded(_)) {
+            self.restore(&before, "", effect);
+            if let Err(e) = pool::refund_pool(&self.db, pool_id, "failed", now as i64).await {
+                tracing::error!("cannot refund pool {pool_id}: {e}");
+            }
+        } else if let Err(e) = pool::mark_fired(&self.db, pool_id).await {
+            tracing::error!("cannot close pool {pool_id}: {e}");
+        }
+        if let Err(e) =
+            db::record_sabotage(&self.db, &by, effect.as_str(), &params, status, now as i64).await
+        {
+            tracing::error!("cannot log the pool sabotage: {e}");
+        }
+        fired
     }
 
     /// Puts back the cooldowns of one purchase that did not run.

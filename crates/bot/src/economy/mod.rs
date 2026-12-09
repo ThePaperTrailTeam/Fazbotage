@@ -3,4 +3,5 @@
 pub mod config;
 pub mod decide;
 pub mod income;
+pub mod pool;
 pub mod wallet;

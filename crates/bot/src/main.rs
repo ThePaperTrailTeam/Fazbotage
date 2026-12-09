@@ -80,6 +80,7 @@ async fn main() -> anyhow::Result<()> {
                     .await?;
                 spawn_agent_events(ctx.clone(), link.clone(), feed);
                 spawn_income(ctx.clone(), income_pool, guild, streamer, income_per_minute);
+                spawn_pool_expiry(ctx.clone(), shop.clone(), feed);
                 if let Some(id) = state_channel {
                     spawn_state_embed(
                         ctx.clone(),
@@ -244,6 +245,34 @@ fn spawn_income(
                 fazbotage_bot::economy::wallet::credit(&db, &ids, amount, "watch time", now).await
             {
                 tracing::error!("cannot pay watch-time income: {e}");
+            }
+        }
+    });
+}
+
+/// Closes and refunds each pool that ran out of time.
+fn spawn_pool_expiry(ctx: serenity::Context, shop: Arc<Shop>, feed: serenity::ChannelId) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+        loop {
+            tick.tick().await;
+            let now = fazbotage_bot::shop::now_ms() as i64;
+            match fazbotage_bot::economy::pool::expire_pools(
+                &shop.db,
+                now,
+                shop.economy.pool_timeout_s,
+            )
+            .await
+            {
+                Ok(ids) => {
+                    for id in ids {
+                        let text = format!(
+                            "Pool {id} ran out of time. Everyone got their Faz-Tokens back."
+                        );
+                        commands::say(&ctx, feed, text).await;
+                    }
+                }
+                Err(e) => tracing::error!("cannot expire pools: {e}"),
             }
         }
     });
