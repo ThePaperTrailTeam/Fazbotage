@@ -13,6 +13,8 @@ pub struct SabotageRow {
     pub params: String,
     pub status: String,
     pub created_at: i64,
+    pub run_id: Option<i64>,
+    pub cost: i64,
 }
 
 /// Opens the database, makes the file if it does not exist, and runs the
@@ -31,22 +33,26 @@ pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
     Ok(pool)
 }
 
-/// Logs one sabotage. Returns the row ID.
+/// Logs one sabotage in the open run, if one is open. Returns the row ID.
+#[allow(clippy::too_many_arguments)]
 pub async fn record_sabotage(
     pool: &SqlitePool,
     user_id: &str,
     effect: &str,
     params: &str,
     status: &str,
+    cost: i64,
     created_at: i64,
 ) -> Result<i64, sqlx::Error> {
     let res = sqlx::query(
-        "INSERT INTO sabotages (user_id, effect, params, status, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO sabotages (user_id, effect, params, status, cost, created_at, run_id) \
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM runs WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1))",
     )
     .bind(user_id)
     .bind(effect)
     .bind(params)
     .bind(status)
+    .bind(cost)
     .bind(created_at)
     .execute(pool)
     .await?;

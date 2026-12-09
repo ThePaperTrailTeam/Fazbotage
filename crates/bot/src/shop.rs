@@ -303,6 +303,10 @@ impl<S: EffectSender> Shop<S> {
             }
         }
 
+        let paid = match &outcome {
+            Outcome::Applied { cost } | Outcome::Shielded { cost } => *cost,
+            _ => 0,
+        };
         let status = match &outcome {
             Outcome::Applied { .. } => "applied",
             Outcome::Shielded { .. } => "shielded",
@@ -317,6 +321,7 @@ impl<S: EffectSender> Shop<S> {
             effect.as_str(),
             &params,
             status,
+            paid,
             now as i64,
         )
         .await
@@ -389,8 +394,16 @@ impl<S: EffectSender> Shop<S> {
         } else if let Err(e) = pool::mark_fired(&self.db, pool_id).await {
             tracing::error!("cannot close pool {pool_id}: {e}");
         }
-        if let Err(e) =
-            db::record_sabotage(&self.db, &by, effect.as_str(), &params, status, now as i64).await
+        if let Err(e) = db::record_sabotage(
+            &self.db,
+            &by,
+            effect.as_str(),
+            &params,
+            status,
+            0,
+            now as i64,
+        )
+        .await
         {
             tracing::error!("cannot log the pool sabotage: {e}");
         }

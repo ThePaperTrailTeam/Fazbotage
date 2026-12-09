@@ -8,5 +8,6 @@ pub mod config;
 pub mod db;
 pub mod economy;
 pub mod link;
+pub mod session;
 pub mod shop;
 pub mod state_embed;

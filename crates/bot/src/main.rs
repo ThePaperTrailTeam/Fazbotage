@@ -97,7 +97,11 @@ async fn main() -> anyhow::Result<()> {
                     );
                 }
                 tracing::info!("the bot is ready");
-                Ok(Data { shop, feed })
+                Ok(Data {
+                    shop,
+                    feed,
+                    streamer,
+                })
             })
         })
         .build();
@@ -162,19 +166,6 @@ fn spawn_agent_events(
     });
 }
 
-fn to_embed(spec: &EmbedSpec) -> serenity::CreateEmbed {
-    let mut e = serenity::CreateEmbed::new()
-        .title(&spec.title)
-        .colour(spec.color);
-    if !spec.description.is_empty() {
-        e = e.description(&spec.description);
-    }
-    for (name, value, inline) in &spec.fields {
-        e = e.field(name, value, *inline);
-    }
-    e
-}
-
 /// Keeps one message in the state channel up to date with the game state.
 fn spawn_state_embed(
     ctx: serenity::Context,
@@ -201,7 +192,7 @@ fn spawn_state_embed(
                     if shown.as_ref() == Some(&spec) {
                         continue;
                     }
-                    let embed = to_embed(&spec);
+                    let embed = commands::to_embed(&spec);
                     let result = match message {
                         Some(id) => channel
                             .edit_message(&ctx.http, id, serenity::EditMessage::new().embed(embed))

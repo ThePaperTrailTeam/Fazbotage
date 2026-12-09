@@ -11,6 +11,28 @@ use crate::shop::{Outcome, Overrides, Shop, build_request, outcome_text};
 pub struct Data {
     pub shop: Arc<Shop>,
     pub feed: serenity::ChannelId,
+    /// The Discord user ID of the streamer.
+    pub streamer: u64,
+}
+
+/// Lets only the streamer or a member with Manage Server run a command.
+pub async fn streamer_or_admin(ctx: Context<'_>) -> Result<bool, Error> {
+    if ctx.author().id.get() == ctx.data().streamer {
+        return Ok(true);
+    }
+    let admin = match ctx.author_member().await {
+        Some(m) => m.permissions.is_some_and(|p| p.manage_guild()),
+        None => false,
+    };
+    if !admin {
+        ctx.send(
+            poise::CreateReply::default()
+                .content("Only the streamer or an admin can do that.")
+                .ephemeral(true),
+        )
+        .await?;
+    }
+    Ok(admin)
 }
 
 pub type Error = anyhow::Error;
@@ -212,6 +234,78 @@ pub async fn leaderboard(ctx: Context<'_>) -> Result<(), Error> {
     )
     .await?;
     Ok(())
+}
+
+/// Starts or ends a run.
+#[poise::command(slash_command, guild_only, subcommands("run_start", "run_end"))]
+pub async fn run(_ctx: Context<'_>) -> Result<(), Error> {
+    Ok(())
+}
+
+/// Starts a run. The recap at the end counts only this run.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "start",
+    check = "streamer_or_admin"
+)]
+pub async fn run_start(ctx: Context<'_>) -> Result<(), Error> {
+    let now = crate::shop::now_ms() as i64;
+    match crate::session::start_run(&ctx.data().shop.db, now).await {
+        Ok(id) => {
+            ctx.say(format!("Run {id} starts now. Sabotage away."))
+                .await?;
+        }
+        Err(e) => {
+            ctx.send(
+                poise::CreateReply::default()
+                    .content(e.to_string())
+                    .ephemeral(true),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Ends the run and posts the recap.
+#[poise::command(slash_command, guild_only, rename = "end", check = "streamer_or_admin")]
+pub async fn run_end(ctx: Context<'_>) -> Result<(), Error> {
+    let now = crate::shop::now_ms() as i64;
+    match crate::session::end_run(&ctx.data().shop.db, now).await {
+        Ok(recap) => {
+            let embed = to_embed(&crate::session::render_recap(&recap));
+            ctx.send(
+                poise::CreateReply::default()
+                    .embed(embed)
+                    .allowed_mentions(serenity::CreateAllowedMentions::new()),
+            )
+            .await?;
+        }
+        Err(e) => {
+            ctx.send(
+                poise::CreateReply::default()
+                    .content(e.to_string())
+                    .ephemeral(true),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Turns a plain embed into a Discord embed.
+pub fn to_embed(spec: &crate::state_embed::EmbedSpec) -> serenity::CreateEmbed {
+    let mut e = serenity::CreateEmbed::new()
+        .title(&spec.title)
+        .colour(spec.color);
+    if !spec.description.is_empty() {
+        e = e.description(&spec.description);
+    }
+    for (name, value, inline) in &spec.fields {
+        e = e.field(name, value, *inline);
+    }
+    e
 }
 
 /// Pools of Faz-Tokens for ULTIMATE effects.

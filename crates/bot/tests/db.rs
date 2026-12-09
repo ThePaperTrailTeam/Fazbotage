@@ -9,6 +9,7 @@ async fn db_records_sabotage() {
         "tv_static",
         r#"{"intensity":2}"#,
         "applied",
+        25,
         1000,
     )
     .await
@@ -26,7 +27,7 @@ async fn db_records_sabotage() {
 async fn recent_sabotages_newest_first() {
     let pool = db::open("sqlite::memory:").await.unwrap();
     for (i, effect) in ["a", "b", "c"].iter().enumerate() {
-        db::record_sabotage(&pool, "1", effect, "{}", "applied", i as i64)
+        db::record_sabotage(&pool, "1", effect, "{}", "applied", 0, i as i64)
             .await
             .unwrap();
     }
@@ -42,7 +43,7 @@ async fn open_creates_file_database() {
     let path = dir.join("t.db");
     let url = format!("sqlite://{}", path.display());
     let pool = db::open(&url).await.unwrap();
-    db::record_sabotage(&pool, "1", "x", "{}", "applied", 1)
+    db::record_sabotage(&pool, "1", "x", "{}", "applied", 0, 1)
         .await
         .unwrap();
     pool.close().await;
