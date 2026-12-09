@@ -18,7 +18,9 @@ pub struct SabotageRow {
 /// Opens the database, makes the file if it does not exist, and runs the
 /// migrations.
 pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
-    let opts = SqliteConnectOptions::from_str(url)?.create_if_missing(true);
+    let opts = SqliteConnectOptions::from_str(url)?
+        .create_if_missing(true)
+        .busy_timeout(std::time::Duration::from_secs(5));
     // Each connection to ":memory:" is a new database, so use one.
     let max = if url.contains(":memory:") { 1 } else { 4 };
     let pool = SqlitePoolOptions::new()

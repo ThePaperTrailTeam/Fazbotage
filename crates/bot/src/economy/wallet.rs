@@ -67,3 +67,67 @@ pub async fn ledger(db: &SqlitePool, user_id: &str) -> Result<Vec<(i64, String)>
     .fetch_all(db)
     .await
 }
+
+/// Takes `amount` from a user, only if the balance is high enough. One SQL
+/// statement checks and changes the balance, so two purchases at the same
+/// time cannot take the balance below 0. Returns false if the balance is
+/// too low.
+pub async fn try_spend(
+    db: &SqlitePool,
+    user_id: &str,
+    amount: i64,
+    reason: &str,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = db.begin().await?;
+    let res = sqlx::query(
+        "UPDATE users SET balance = balance - ?, spent = spent + ? WHERE user_id = ? AND balance >= ? AND banned = 0",
+    )
+    .bind(amount)
+    .bind(amount)
+    .bind(user_id)
+    .bind(amount)
+    .execute(&mut *tx)
+    .await?;
+    if res.rows_affected() == 0 {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    sqlx::query("INSERT INTO ledger (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)")
+        .bind(user_id)
+        .bind(-amount)
+        .bind(reason)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Gives back `amount` that `try_spend` took.
+pub async fn refund(
+    db: &SqlitePool,
+    user_id: &str,
+    amount: i64,
+    reason: &str,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO users (user_id, balance, spent) VALUES (?, ?, 0) \
+         ON CONFLICT(user_id) DO UPDATE SET balance = balance + excluded.balance, spent = MAX(spent - ?, 0)",
+    )
+    .bind(user_id)
+    .bind(amount)
+    .bind(amount)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO ledger (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)")
+        .bind(user_id)
+        .bind(amount)
+        .bind(reason)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
+}
