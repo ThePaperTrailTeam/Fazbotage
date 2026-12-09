@@ -39,6 +39,11 @@ fn main() -> ExitCode {
         Command::Test { effect, config } => run_test(effect, &config),
         Command::Run { config } => run_agent(&config),
         Command::Hash { exe, process } => run_hash(exe.as_deref(), &process),
+        Command::State {
+            config,
+            addresses,
+            process,
+        } => run_state(&config, addresses, process),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -54,7 +59,7 @@ fn load_config(path: &Path, allow_default: bool) -> Result<AgentConfig, String> 
         Ok(text) => config::load(&text).map_err(|e| format!("{}: {e}", path.display())),
         Err(_) if allow_default => {
             println!(
-                "No file at {}. The test mode uses the default values.",
+                "No file at {}. The agent uses the default values.",
                 path.display()
             );
             config::load(TEST_DEFAULTS).map_err(|e| e.to_string())
@@ -185,4 +190,37 @@ fn hash_running(process: &str) -> Result<String, String> {
 #[cfg(not(windows))]
 fn hash_running(_process: &str) -> Result<String, String> {
     Err("on this system, give the exe file with --exe".into())
+}
+
+fn run_state(
+    config_path: &Path,
+    addresses: Option<std::path::PathBuf>,
+    process: Option<String>,
+) -> Result<(), String> {
+    let mut cfg = load_config(config_path, true)?;
+    if let Some(a) = addresses {
+        cfg.addresses = a;
+    }
+    if let Some(p) = process {
+        cfg.game_process = p;
+    }
+    let mut watcher = platform::game_watcher(&cfg);
+    println!(
+        "Reading {} with {}. Press Ctrl+C to stop.",
+        cfg.game_process,
+        cfg.addresses.display()
+    );
+    let clock = SystemClock;
+    loop {
+        for _ in 0..4 {
+            for event in watcher.poll(fazbotage_agent::clock::Clock::now_ms(&clock)) {
+                println!("event: {event:?}");
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+        println!(
+            "{}",
+            serde_json::to_string(&watcher.state).unwrap_or_default()
+        );
+    }
 }

@@ -77,3 +77,28 @@ fn agent_msg_round_trips() {
 fn protocol_version_is_1() {
     assert_eq!(PROTOCOL_VERSION, 1);
 }
+
+#[test]
+fn state_msg_round_trips() {
+    use fazbotage_protocol::state::*;
+    let state = GameState {
+        attached: true,
+        build: Some("Steam".into()),
+        mode: Mode::Battle,
+        stable: true,
+        turn: Some(3),
+        hard_mode: Some(false),
+        party: vec![PartyMember {
+            id: 1,
+            hp: 40,
+            max_hp: 100,
+        }],
+        enemies: vec![Enemy { hp: 10, max_hp: 50 }],
+        chips: vec![1, -1],
+        battles_won: Some(2),
+        wipes: Some(0),
+        shields: 1,
+        shield_armed: false,
+    };
+    round_trip_agent(AgentMsg::State { state });
+}

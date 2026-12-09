@@ -11,6 +11,7 @@ use fazbotage_protocol::effect::EffectRequest;
 use fazbotage_protocol::message::{AgentMsg, EventKind, ResultStatus};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::clock::{Clock, SystemClock};
 use crate::effect::Ctx;
 use crate::platform::HOTKEY_KILLSWITCH;
 use crate::runner::Runner;
@@ -33,7 +34,14 @@ pub struct Engine {
     cmds: mpsc::Receiver<EngineCmd>,
     out: mpsc::UnboundedSender<AgentMsg>,
     hotkeys: Option<Receiver<usize>>,
+    next_poll: u64,
+    next_state: u64,
 }
+
+/// The time between two game-state reads.
+pub const POLL_MS: u64 = 250;
+/// The time between two state messages to the bot.
+pub const STATE_MS: u64 = 1000;
 
 impl Engine {
     pub fn new(
@@ -49,12 +57,20 @@ impl Engine {
             cmds,
             out,
             hotkeys,
+            next_poll: 0,
+            next_state: 0,
         }
     }
 
     /// Does one round of work. Returns false when the link is gone.
     pub fn step(&mut self) -> bool {
+        self.step_at(SystemClock.now_ms())
+    }
+
+    /// Does one round of work at a given time. Tests call it directly.
+    pub fn step_at(&mut self, now_ms: u64) -> bool {
         self.read_hotkeys();
+        self.watch_game(now_ms);
         loop {
             match self.cmds.try_recv() {
                 Ok(EngineCmd::Submit {
@@ -79,6 +95,23 @@ impl Engine {
             let _ = self.out.send(AgentMsg::EffectEnded { req_id });
         }
         true
+    }
+
+    fn watch_game(&mut self, now_ms: u64) {
+        let Some(game) = self.ctx.game.as_mut() else {
+            return;
+        };
+        if now_ms >= self.next_poll {
+            self.next_poll = now_ms + POLL_MS;
+            for kind in game.poll(now_ms) {
+                let _ = self.out.send(AgentMsg::Event { kind });
+            }
+        }
+        if now_ms >= self.next_state {
+            self.next_state = now_ms + STATE_MS;
+            let state = game.state.clone();
+            let _ = self.out.send(AgentMsg::State { state });
+        }
     }
 
     fn read_hotkeys(&mut self) {

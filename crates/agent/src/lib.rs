@@ -10,12 +10,14 @@ pub mod effect;
 pub mod effects;
 pub mod engine;
 pub mod factory;
+pub mod game;
 pub mod input;
 pub mod link;
 pub mod memory;
 pub mod overlay;
 pub mod platform;
 pub mod runner;
+pub mod state;
 pub mod window_mover;
 #[cfg(windows)]
 pub mod window_mover_windows;

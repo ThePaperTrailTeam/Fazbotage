@@ -37,6 +37,18 @@ pub enum Command {
         #[arg(long, default_value = "FNaF World.exe")]
         process: String,
     },
+    /// Prints the game state each second, to check the address file.
+    State {
+        /// The configuration file.
+        #[arg(long, default_value = "config/agent.toml")]
+        config: PathBuf,
+        /// Uses this address file in place of the one in the configuration.
+        #[arg(long)]
+        addresses: Option<PathBuf>,
+        /// Uses this process name in place of the one in the configuration.
+        #[arg(long)]
+        process: Option<String>,
+    },
     /// Connects to the bot and runs the effects that it sends.
     Run {
         /// The configuration file.

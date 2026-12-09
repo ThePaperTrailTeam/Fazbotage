@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::effect::EffectRequest;
+use crate::state::GameState;
 
 /// The protocol version. The agent sends it in `Auth`.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -79,6 +80,10 @@ pub enum AgentMsg {
     },
     Event {
         kind: EventKind,
+    },
+    /// A snapshot of the game, about one time each second.
+    State {
+        state: GameState,
     },
     Pong,
 }

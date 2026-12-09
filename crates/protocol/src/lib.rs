@@ -6,5 +6,6 @@
 pub mod auth;
 pub mod effect;
 pub mod message;
+pub mod state;
 
 pub use message::PROTOCOL_VERSION;
