@@ -10,6 +10,7 @@ use crate::effect::{Effect, EffectFactory};
 use crate::effects::input::{InputDelayEffect, LockKeyEffect, ReverseArrowsEffect};
 use crate::effects::overlay::{JumpscareEffect, LowBatteryEffect, TvStaticEffect};
 use crate::effects::shake::ScreenShakeEffect;
+use crate::effects::state;
 use crate::overlay::render::Frame;
 
 /// Builds the effects of the allowlist.
@@ -60,6 +61,13 @@ impl EffectFactory for RealFactory {
                 self.jumpscare_image_path.clone(),
                 self.jumpscare_sound_path.clone(),
             )),
+            EffectRequest::HealEnemy(p) => Box::new(state::HealEnemy { slot: p.slot }),
+            EffectRequest::OneHp(p) => Box::new(state::OneHp { slot: p.slot }),
+            EffectRequest::SwapParty(p) => Box::new(state::SwapParty { a: p.a, b: p.b }),
+            EffectRequest::UnequipChip(p) => Box::new(state::UnequipChip { slot: p.slot }),
+            EffectRequest::RandomizeParty => Box::new(state::RandomizeParty),
+            EffectRequest::ForceEncounter => Box::new(state::ForceEncounter),
+            EffectRequest::HardMode => Box::new(state::HardMode),
         }
     }
 }

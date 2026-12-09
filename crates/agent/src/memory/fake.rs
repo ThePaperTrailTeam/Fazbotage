@@ -91,3 +91,34 @@ impl Memory for FakeMemory {
         Ok(self.hash.clone())
     }
 }
+
+/// A `FakeMemory` that a test and the agent share. The test can change
+/// values while the agent reads them.
+#[derive(Debug, Clone, Default)]
+pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakeMemory>>);
+
+impl SharedFake {
+    pub fn new(m: FakeMemory) -> SharedFake {
+        SharedFake(std::sync::Arc::new(std::sync::Mutex::new(m)))
+    }
+
+    /// Runs a closure on the inner memory.
+    pub fn with<R>(&self, f: impl FnOnce(&mut FakeMemory) -> R) -> R {
+        f(&mut self.0.lock().expect("the fake memory lock"))
+    }
+}
+
+impl Memory for SharedFake {
+    fn module_base(&self, name: &str) -> Result<u32, MemError> {
+        self.with(|m| m.module_base(name))
+    }
+    fn read(&self, addr: u32, buf: &mut [u8]) -> Result<(), MemError> {
+        self.with(|m| m.read(addr, buf))
+    }
+    fn write(&mut self, addr: u32, data: &[u8]) -> Result<(), MemError> {
+        self.with(|m| m.write(addr, data))
+    }
+    fn exe_hash(&self) -> Result<String, MemError> {
+        self.with(|m| m.exe_hash())
+    }
+}

@@ -125,3 +125,38 @@ fn jumpscare_parses_without_params() {
     let r: EffectRequest = serde_json::from_str(r#"{"effect":"jumpscare"}"#).unwrap();
     assert_eq!(r, EffectRequest::Jumpscare);
 }
+
+#[test]
+fn swap_party_rejects_same_slot() {
+    let r = EffectRequest::SwapParty(SwapParty { a: 2, b: 2 });
+    assert_eq!(r.validate(), Err(ParamError::SameSlot));
+}
+
+#[test]
+fn heal_enemy_rejects_slot_4() {
+    let r = EffectRequest::HealEnemy(Slot { slot: 4 });
+    assert!(matches!(
+        r.validate(),
+        Err(ParamError::OutOfRange { field: "slot", .. })
+    ));
+}
+
+#[test]
+fn state_effects_are_instant() {
+    for id in EffectId::all().iter().filter(|id| id.is_state_effect()) {
+        assert_eq!(
+            EffectRequest::sample(*id).duration(),
+            Duration::ZERO,
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn state_effect_wire_names() {
+    let r: EffectRequest =
+        serde_json::from_str(r#"{"effect":"swap_party","params":{"a":0,"b":5}}"#).unwrap();
+    assert_eq!(r, EffectRequest::SwapParty(SwapParty { a: 0, b: 5 }));
+    let r: EffectRequest = serde_json::from_str(r#"{"effect":"hard_mode"}"#).unwrap();
+    assert_eq!(r, EffectRequest::HardMode);
+}

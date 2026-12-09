@@ -36,6 +36,20 @@ pub enum EffectChoice {
     LowBattery,
     #[name = "Jumpscare"]
     Jumpscare,
+    #[name = "Heal the enemy"]
+    HealEnemy,
+    #[name = "Party member to 1 HP"]
+    OneHp,
+    #[name = "Swap two party members"]
+    SwapParty,
+    #[name = "Unequip a chip"]
+    UnequipChip,
+    #[name = "Randomize the party"]
+    RandomizeParty,
+    #[name = "Force an encounter"]
+    ForceEncounter,
+    #[name = "Hard mode"]
+    HardMode,
 }
 
 impl From<EffectChoice> for EffectId {
@@ -48,6 +62,13 @@ impl From<EffectChoice> for EffectId {
             EffectChoice::ScreenShake => EffectId::ScreenShake,
             EffectChoice::LowBattery => EffectId::LowBattery,
             EffectChoice::Jumpscare => EffectId::Jumpscare,
+            EffectChoice::HealEnemy => EffectId::HealEnemy,
+            EffectChoice::OneHp => EffectId::OneHp,
+            EffectChoice::SwapParty => EffectId::SwapParty,
+            EffectChoice::UnequipChip => EffectId::UnequipChip,
+            EffectChoice::RandomizeParty => EffectId::RandomizeParty,
+            EffectChoice::ForceEncounter => EffectId::ForceEncounter,
+            EffectChoice::HardMode => EffectId::HardMode,
         }
     }
 }
@@ -116,6 +137,9 @@ pub async fn sabotage(
     #[description = "Static strength, 1 to 3"] intensity: Option<u32>,
     #[description = "Shake strength, 1 to 3"] strength: Option<u32>,
     #[description = "Input delay in ms, 100 to 800"] delay_ms: Option<u32>,
+    #[description = "Party or enemy slot, from 0"] slot: Option<u32>,
+    #[description = "First party slot to swap, 0 to 7"] a: Option<u32>,
+    #[description = "Second party slot to swap, 0 to 7"] b: Option<u32>,
 ) -> Result<(), Error> {
     let id: EffectId = effect.into();
     let overrides = Overrides {
@@ -124,6 +148,9 @@ pub async fn sabotage(
         intensity,
         strength,
         delay_ms,
+        slot,
+        a,
+        b,
     };
     let req = build_request(id, &overrides);
     ctx.defer_ephemeral().await?;

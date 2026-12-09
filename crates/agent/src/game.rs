@@ -86,6 +86,16 @@ impl GameWatcher {
         Some((mem.as_mut(), table))
     }
 
+    /// Returns the address table of the attached build.
+    pub fn table(&self) -> Option<&BuildTable> {
+        self.table_key.as_ref().and_then(|k| self.tables.get(k))
+    }
+
+    /// Returns the frame value of the last snapshot.
+    pub fn frame(&self) -> Option<i32> {
+        self.reader.last_frame()
+    }
+
     /// Reports a memory error from an effect.
     pub fn report(&mut self, e: &crate::memory::MemError) {
         self.attacher.report(e);

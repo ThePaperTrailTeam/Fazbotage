@@ -20,6 +20,13 @@ pub enum EffectId {
     ScreenShake,
     LowBattery,
     Jumpscare,
+    HealEnemy,
+    OneHp,
+    SwapParty,
+    UnequipChip,
+    RandomizeParty,
+    ForceEncounter,
+    HardMode,
 }
 
 impl EffectId {
@@ -34,6 +41,13 @@ impl EffectId {
             ScreenShake,
             LowBattery,
             Jumpscare,
+            HealEnemy,
+            OneHp,
+            SwapParty,
+            UnequipChip,
+            RandomizeParty,
+            ForceEncounter,
+            HardMode,
         ]
     }
 
@@ -47,6 +61,13 @@ impl EffectId {
             EffectId::ScreenShake => "screen_shake",
             EffectId::LowBattery => "low_battery",
             EffectId::Jumpscare => "jumpscare",
+            EffectId::HealEnemy => "heal_enemy",
+            EffectId::OneHp => "one_hp",
+            EffectId::SwapParty => "swap_party",
+            EffectId::UnequipChip => "unequip_chip",
+            EffectId::RandomizeParty => "randomize_party",
+            EffectId::ForceEncounter => "force_encounter",
+            EffectId::HardMode => "hard_mode",
         }
     }
 
@@ -60,7 +81,30 @@ impl EffectId {
             EffectId::ScreenShake => "Screen shake",
             EffectId::LowBattery => "Low battery",
             EffectId::Jumpscare => "Jumpscare",
+            EffectId::HealEnemy => "Heal the enemy",
+            EffectId::OneHp => "Party member to 1 HP",
+            EffectId::SwapParty => "Swap two party members",
+            EffectId::UnequipChip => "Unequip a chip",
+            EffectId::RandomizeParty => "Randomize the party",
+            EffectId::ForceEncounter => "Force an encounter",
+            EffectId::HardMode => "Hard mode",
         }
+    }
+}
+
+impl EffectId {
+    /// True for the effects that read or write game memory.
+    pub fn is_state_effect(self) -> bool {
+        matches!(
+            self,
+            EffectId::HealEnemy
+                | EffectId::OneHp
+                | EffectId::SwapParty
+                | EffectId::UnequipChip
+                | EffectId::RandomizeParty
+                | EffectId::ForceEncounter
+                | EffectId::HardMode
+        )
     }
 }
 
@@ -151,6 +195,21 @@ pub struct LowBattery {
     pub duration_s: u32,
 }
 
+/// One slot: a party slot in a battle, an enemy slot, or a chip slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slot {
+    pub slot: u32,
+}
+
+/// Two slots of the party, from 0 to 7.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwapParty {
+    pub a: u32,
+    pub b: u32,
+}
+
 /// One effect with its parameters, as it goes on the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -167,6 +226,13 @@ pub enum EffectRequest {
     ScreenShake(ScreenShake),
     LowBattery(LowBattery),
     Jumpscare,
+    HealEnemy(Slot),
+    OneHp(Slot),
+    SwapParty(SwapParty),
+    UnequipChip(Slot),
+    RandomizeParty,
+    ForceEncounter,
+    HardMode,
 }
 
 /// The error for a parameter outside its bound.
@@ -179,6 +245,8 @@ pub enum ParamError {
         max: u32,
         got: u32,
     },
+    #[error("the two slots must be different")]
+    SameSlot,
 }
 
 /// One parameter bound: the effect, the field, the minimum and the maximum.
@@ -209,6 +277,11 @@ pub const BOUNDS: &[Bound] = &[
     b(EffectId::ScreenShake, "strength", 1, 3),
     b(EffectId::ScreenShake, "duration_s", 2, 10),
     b(EffectId::LowBattery, "duration_s", 5, 30),
+    b(EffectId::HealEnemy, "slot", 0, 3),
+    b(EffectId::OneHp, "slot", 0, 3),
+    b(EffectId::SwapParty, "a", 0, 7),
+    b(EffectId::SwapParty, "b", 0, 7),
+    b(EffectId::UnequipChip, "slot", 0, 3),
 ];
 
 /// The fixed length of a jumpscare.
@@ -232,6 +305,13 @@ impl EffectRequest {
             EffectRequest::ScreenShake(_) => EffectId::ScreenShake,
             EffectRequest::LowBattery(_) => EffectId::LowBattery,
             EffectRequest::Jumpscare => EffectId::Jumpscare,
+            EffectRequest::HealEnemy(_) => EffectId::HealEnemy,
+            EffectRequest::OneHp(_) => EffectId::OneHp,
+            EffectRequest::SwapParty(_) => EffectId::SwapParty,
+            EffectRequest::UnequipChip(_) => EffectId::UnequipChip,
+            EffectRequest::RandomizeParty => EffectId::RandomizeParty,
+            EffectRequest::ForceEncounter => EffectId::ForceEncounter,
+            EffectRequest::HardMode => EffectId::HardMode,
         }
     }
 
@@ -250,7 +330,16 @@ impl EffectRequest {
                 vec![("strength", p.strength), ("duration_s", p.duration_s)]
             }
             EffectRequest::LowBattery(p) => vec![("duration_s", p.duration_s)],
-            EffectRequest::Jumpscare => vec![],
+            EffectRequest::HealEnemy(p)
+            | EffectRequest::OneHp(p)
+            | EffectRequest::UnequipChip(p) => {
+                vec![("slot", p.slot)]
+            }
+            EffectRequest::SwapParty(p) => vec![("a", p.a), ("b", p.b)],
+            EffectRequest::Jumpscare
+            | EffectRequest::RandomizeParty
+            | EffectRequest::ForceEncounter
+            | EffectRequest::HardMode => vec![],
         }
     }
 
@@ -268,10 +357,15 @@ impl EffectRequest {
                 });
             }
         }
+        if let EffectRequest::SwapParty(p) = self
+            && p.a == p.b
+        {
+            return Err(ParamError::SameSlot);
+        }
         Ok(())
     }
 
-    /// Returns how long the effect stays active.
+    /// Returns how long the effect stays active. State effects are instant.
     pub fn duration(&self) -> Duration {
         match self {
             EffectRequest::Jumpscare => Duration::from_millis(JUMPSCARE_MS),
@@ -311,6 +405,13 @@ impl EffectRequest {
             }),
             EffectId::LowBattery => EffectRequest::LowBattery(LowBattery { duration_s: 8 }),
             EffectId::Jumpscare => EffectRequest::Jumpscare,
+            EffectId::HealEnemy => EffectRequest::HealEnemy(Slot { slot: 0 }),
+            EffectId::OneHp => EffectRequest::OneHp(Slot { slot: 0 }),
+            EffectId::SwapParty => EffectRequest::SwapParty(SwapParty { a: 0, b: 1 }),
+            EffectId::UnequipChip => EffectRequest::UnequipChip(Slot { slot: 0 }),
+            EffectId::RandomizeParty => EffectRequest::RandomizeParty,
+            EffectId::ForceEncounter => EffectRequest::ForceEncounter,
+            EffectId::HardMode => EffectRequest::HardMode,
         }
     }
 }

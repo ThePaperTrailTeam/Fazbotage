@@ -49,6 +49,11 @@ impl StateReader {
         StateReader::default()
     }
 
+    /// Returns the frame value of the last read.
+    pub fn last_frame(&self) -> Option<i32> {
+        self.last_frame
+    }
+
     /// Reads one snapshot. With no table, it reports only that the game is
     /// attached.
     pub fn read(

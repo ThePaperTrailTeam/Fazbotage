@@ -46,6 +46,9 @@ pub struct Overrides {
     pub intensity: Option<u32>,
     pub strength: Option<u32>,
     pub delay_ms: Option<u32>,
+    pub slot: Option<u32>,
+    pub a: Option<u32>,
+    pub b: Option<u32>,
 }
 
 /// Builds a request from the sample values and the overrides. Overrides
@@ -71,7 +74,17 @@ pub fn build_request(id: EffectId, o: &Overrides) -> EffectRequest {
             p.strength = o.strength.unwrap_or(p.strength);
         }
         EffectRequest::LowBattery(p) => p.duration_s = o.duration_s.unwrap_or(p.duration_s),
-        EffectRequest::Jumpscare => {}
+        EffectRequest::HealEnemy(p) | EffectRequest::OneHp(p) | EffectRequest::UnequipChip(p) => {
+            p.slot = o.slot.unwrap_or(p.slot);
+        }
+        EffectRequest::SwapParty(p) => {
+            p.a = o.a.unwrap_or(p.a);
+            p.b = o.b.unwrap_or(p.b);
+        }
+        EffectRequest::Jumpscare
+        | EffectRequest::RandomizeParty
+        | EffectRequest::ForceEncounter
+        | EffectRequest::HardMode => {}
     }
     r
 }
