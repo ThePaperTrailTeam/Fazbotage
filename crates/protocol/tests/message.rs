@@ -8,7 +8,11 @@ fn round_trip_bot(m: BotMsg) {
 
 fn round_trip_agent(m: AgentMsg) {
     let text = serde_json::to_string(&m).unwrap();
-    assert_eq!(serde_json::from_str::<AgentMsg>(&text).unwrap(), m, "{text}");
+    assert_eq!(
+        serde_json::from_str::<AgentMsg>(&text).unwrap(),
+        m,
+        "{text}"
+    );
 }
 
 #[test]
@@ -31,11 +35,16 @@ fn unknown_field_on_message_fails_to_parse() {
 
 #[test]
 fn bot_msg_round_trips() {
-    round_trip_bot(BotMsg::Challenge { nonce: "abc".into() });
+    round_trip_bot(BotMsg::Challenge {
+        nonce: "abc".into(),
+    });
     round_trip_bot(BotMsg::Ping);
     round_trip_bot(BotMsg::EffectRequest {
         req_id: 7,
-        request: EffectRequest::ScreenShake(ScreenShake { strength: 2, duration_s: 4 }),
+        request: EffectRequest::ScreenShake(ScreenShake {
+            strength: 2,
+            duration_s: 4,
+        }),
         by_user: "someone".into(),
         expires_at: 1_700_000_000_000,
     });
@@ -43,7 +52,10 @@ fn bot_msg_round_trips() {
 
 #[test]
 fn agent_msg_round_trips() {
-    round_trip_agent(AgentMsg::Auth { hmac: "00ff".into(), protocol_version: PROTOCOL_VERSION });
+    round_trip_agent(AgentMsg::Auth {
+        hmac: "00ff".into(),
+        protocol_version: PROTOCOL_VERSION,
+    });
     round_trip_agent(AgentMsg::EffectResult {
         req_id: 7,
         status: ResultStatus::Applied,
@@ -55,7 +67,9 @@ fn agent_msg_round_trips() {
         reason: Some("already_active".into()),
     });
     round_trip_agent(AgentMsg::EffectEnded { req_id: 7 });
-    round_trip_agent(AgentMsg::Event { kind: EventKind::KillswitchOn });
+    round_trip_agent(AgentMsg::Event {
+        kind: EventKind::KillswitchOn,
+    });
     round_trip_agent(AgentMsg::Pong);
 }
 

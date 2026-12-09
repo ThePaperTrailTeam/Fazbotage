@@ -26,7 +26,15 @@ impl EffectId {
     /// Returns each effect on the allowlist.
     pub fn all() -> &'static [EffectId] {
         use EffectId::*;
-        &[ReverseArrows, LockKey, InputDelay, TvStatic, ScreenShake, LowBattery, Jumpscare]
+        &[
+            ReverseArrows,
+            LockKey,
+            InputDelay,
+            TvStatic,
+            ScreenShake,
+            LowBattery,
+            Jumpscare,
+        ]
     }
 
     /// Returns the wire name of the effect.
@@ -145,7 +153,12 @@ pub struct LowBattery {
 
 /// One effect with its parameters, as it goes on the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "effect", content = "params", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "effect",
+    content = "params",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 pub enum EffectRequest {
     ReverseArrows(ReverseArrows),
     LockKey(LockKey),
@@ -160,7 +173,12 @@ pub enum EffectRequest {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ParamError {
     #[error("{field} must be from {min} to {max}, got {got}")]
-    OutOfRange { field: &'static str, min: u32, max: u32, got: u32 },
+    OutOfRange {
+        field: &'static str,
+        min: u32,
+        max: u32,
+        got: u32,
+    },
 }
 
 /// One parameter bound: the effect, the field, the minimum and the maximum.
@@ -172,7 +190,12 @@ pub struct Bound {
 }
 
 const fn b(effect: EffectId, field: &'static str, min: u32, max: u32) -> Bound {
-    Bound { effect, field, min, max }
+    Bound {
+        effect,
+        field,
+        min,
+        max,
+    }
 }
 
 /// The bounds of all parameters. This table is the only place for them.
@@ -193,7 +216,9 @@ pub const JUMPSCARE_MS: u64 = 1200;
 
 /// Returns the bound of one parameter, if the parameter exists.
 pub fn bound(effect: EffectId, field: &str) -> Option<&'static Bound> {
-    BOUNDS.iter().find(|b| b.effect == effect && b.field == field)
+    BOUNDS
+        .iter()
+        .find(|b| b.effect == effect && b.field == field)
 }
 
 impl EffectRequest {
@@ -265,17 +290,25 @@ impl EffectRequest {
     /// Returns a valid request with short values, for tests and the test mode.
     pub fn sample(id: EffectId) -> EffectRequest {
         match id {
-            EffectId::ReverseArrows => EffectRequest::ReverseArrows(ReverseArrows { duration_s: 10 }),
-            EffectId::LockKey => {
-                EffectRequest::LockKey(LockKey { key: Key::Right, duration_s: 8 })
+            EffectId::ReverseArrows => {
+                EffectRequest::ReverseArrows(ReverseArrows { duration_s: 10 })
             }
-            EffectId::InputDelay => {
-                EffectRequest::InputDelay(InputDelay { delay_ms: 400, duration_s: 8 })
-            }
-            EffectId::TvStatic => EffectRequest::TvStatic(TvStatic { intensity: 2, duration_s: 5 }),
-            EffectId::ScreenShake => {
-                EffectRequest::ScreenShake(ScreenShake { strength: 2, duration_s: 3 })
-            }
+            EffectId::LockKey => EffectRequest::LockKey(LockKey {
+                key: Key::Right,
+                duration_s: 8,
+            }),
+            EffectId::InputDelay => EffectRequest::InputDelay(InputDelay {
+                delay_ms: 400,
+                duration_s: 8,
+            }),
+            EffectId::TvStatic => EffectRequest::TvStatic(TvStatic {
+                intensity: 2,
+                duration_s: 5,
+            }),
+            EffectId::ScreenShake => EffectRequest::ScreenShake(ScreenShake {
+                strength: 2,
+                duration_s: 3,
+            }),
             EffectId::LowBattery => EffectRequest::LowBattery(LowBattery { duration_s: 8 }),
             EffectId::Jumpscare => EffectRequest::Jumpscare,
         }
