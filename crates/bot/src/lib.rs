@@ -9,3 +9,4 @@ pub mod cooldown;
 pub mod db;
 pub mod link;
 pub mod shop;
+pub mod state_embed;

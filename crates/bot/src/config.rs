@@ -29,6 +29,10 @@ struct Raw {
     global_cooldown_s: u64,
     #[serde(default = "default_db")]
     database_url: String,
+    #[serde(default)]
+    state_channel_id: Option<u64>,
+    #[serde(default = "default_state_interval")]
+    state_embed_interval_s: u64,
 }
 
 fn default_link_addr() -> SocketAddr {
@@ -36,6 +40,9 @@ fn default_link_addr() -> SocketAddr {
 }
 fn default_cooldown() -> u64 {
     10
+}
+fn default_state_interval() -> u64 {
+    5
 }
 fn default_db() -> String {
     "sqlite://fazbotage.db".into()
@@ -51,6 +58,10 @@ pub struct BotConfig {
     pub link_addr: SocketAddr,
     pub global_cooldown_s: u64,
     pub database_url: String,
+    /// The channel for the live game-state embed. None turns it off.
+    pub state_channel_id: Option<u64>,
+    /// The shortest time between two edits of the state embed.
+    pub state_embed_interval_s: u64,
 }
 
 /// Parses and checks the configuration text.
@@ -67,5 +78,7 @@ pub fn load(text: &str) -> Result<BotConfig, ConfigError> {
         link_addr: raw.link_addr,
         global_cooldown_s: raw.global_cooldown_s,
         database_url: raw.database_url,
+        state_channel_id: raw.state_channel_id,
+        state_embed_interval_s: raw.state_embed_interval_s.max(2),
     })
 }

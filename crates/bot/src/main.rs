@@ -9,6 +9,7 @@ use fazbotage_bot::config;
 use fazbotage_bot::db;
 use fazbotage_bot::link::AgentLink;
 use fazbotage_bot::shop::Shop;
+use fazbotage_bot::state_embed::{EmbedSpec, render_state};
 use fazbotage_protocol::message::{AgentMsg, EventKind};
 use poise::serenity_prelude as serenity;
 
@@ -38,6 +39,8 @@ async fn main() -> anyhow::Result<()> {
     let shop = Arc::new(Shop::new(link.clone(), pool, cfg.global_cooldown_s));
     let feed = serenity::ChannelId::new(cfg.feed_channel_id);
     let guild = serenity::GuildId::new(cfg.guild_id);
+    let state_channel = cfg.state_channel_id;
+    let state_interval = std::time::Duration::from_secs(cfg.state_embed_interval_s);
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
@@ -59,7 +62,15 @@ async fn main() -> anyhow::Result<()> {
             Box::pin(async move {
                 poise::builtins::register_in_guild(ctx, &framework.options().commands, guild)
                     .await?;
-                spawn_agent_events(ctx.clone(), link, feed);
+                spawn_agent_events(ctx.clone(), link.clone(), feed);
+                if let Some(id) = state_channel {
+                    spawn_state_embed(
+                        ctx.clone(),
+                        link,
+                        serenity::ChannelId::new(id),
+                        state_interval,
+                    );
+                }
                 tracing::info!("the bot is ready");
                 Ok(Data { shop, feed })
             })
@@ -89,6 +100,72 @@ fn spawn_agent_events(ctx: serenity::Context, link: AgentLink, feed: serenity::C
                 _ => continue,
             };
             commands::say(&ctx, feed, text.to_string()).await;
+        }
+    });
+}
+
+fn to_embed(spec: &EmbedSpec) -> serenity::CreateEmbed {
+    let mut e = serenity::CreateEmbed::new()
+        .title(&spec.title)
+        .colour(spec.color);
+    if !spec.description.is_empty() {
+        e = e.description(&spec.description);
+    }
+    for (name, value, inline) in &spec.fields {
+        e = e.field(name, value, *inline);
+    }
+    e
+}
+
+/// Keeps one message in the state channel up to date with the game state.
+fn spawn_state_embed(
+    ctx: serenity::Context,
+    link: AgentLink,
+    channel: serenity::ChannelId,
+    every: std::time::Duration,
+) {
+    let mut events = link.events();
+    tokio::spawn(async move {
+        let mut latest = fazbotage_protocol::state::GameState::default();
+        let mut shown: Option<EmbedSpec> = None;
+        let mut message: Option<serenity::MessageId> = None;
+        let mut tick = tokio::time::interval(every);
+        loop {
+            tokio::select! {
+                msg = events.recv() => match msg {
+                    Ok(AgentMsg::State { state }) => latest = state,
+                    Ok(_) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(_) => return,
+                },
+                _ = tick.tick() => {
+                    let spec = render_state(&latest);
+                    if shown.as_ref() == Some(&spec) {
+                        continue;
+                    }
+                    let embed = to_embed(&spec);
+                    let result = match message {
+                        Some(id) => channel
+                            .edit_message(&ctx.http, id, serenity::EditMessage::new().embed(embed))
+                            .await
+                            .map(|m| m.id),
+                        None => channel
+                            .send_message(&ctx.http, serenity::CreateMessage::new().embed(embed))
+                            .await
+                            .map(|m| m.id),
+                    };
+                    match result {
+                        Ok(id) => {
+                            message = Some(id);
+                            shown = Some(spec);
+                        }
+                        Err(e) => {
+                            tracing::error!("cannot update the state embed: {e}");
+                            message = None;
+                        }
+                    }
+                }
+            }
         }
     });
 }

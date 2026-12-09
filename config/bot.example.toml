@@ -19,3 +19,10 @@ global_cooldown_s = 10
 
 # The SQLite file.
 database_url = "sqlite://fazbotage.db"
+
+# The channel for the live game-state embed (party HP, battle or overworld).
+# Remove this line to turn the embed off.
+state_channel_id = 0
+
+# The shortest time between two edits of the state embed, in seconds.
+state_embed_interval_s = 5
