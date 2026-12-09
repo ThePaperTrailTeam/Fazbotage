@@ -1,0 +1,71 @@
+name: ci
+
+# The jobs are named for what they prove.
+#
+# The Linux job runs all the tests that need no Windows. The Windows job
+# builds the Windows code natively and runs the same tests on Windows. No job
+# runs the keyboard hook, the overlay window or a real game, because a runner
+# has no game and no person at the keyboard. A pass here does not prove that
+# the effects work in FNaF World.
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: test on Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the formatting
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets
+
+      - name: Test
+        run: cargo test --workspace
+
+  windows:
+    name: build and test on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: i686-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+
+      # This lints the Win32 code: the keyboard hook, the overlay window, the
+      # window mover and the process memory. The Linux job cannot see it.
+      - name: Lint the Windows code
+        run: cargo clippy --workspace --all-targets
+
+      - name: Test on Windows
+        run: cargo test --workspace
+
+      # FNaF World is a 32-bit game, so the fake game for memory tests must be
+      # 32-bit too. This only builds it.
+      - name: Build the 32-bit fake game
+        run: cargo build -p fazbotage-fakegame --target i686-pc-windows-msvc
