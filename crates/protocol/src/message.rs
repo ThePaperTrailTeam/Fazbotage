@@ -41,6 +41,7 @@ pub enum EventKind {
     BattleWon,
     Wipe,
     ShieldUsed,
+    ShieldEarned,
     KillswitchOn,
     KillswitchOff,
 }

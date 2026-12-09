@@ -141,3 +141,30 @@ fn engine_reports_detached_when_game_closes() {
     };
     assert!(!state.attached);
 }
+
+#[test]
+fn battle_won_earns_shield_and_reports_it() {
+    let mem = shared_memory();
+    let (mut e, mut rx, _tx) = engine(mem.clone());
+    e.step_at(0);
+    drain(&mut rx);
+    mem.lock().unwrap().map(0x40_0104, &1i32.to_le_bytes());
+    e.step_at(250);
+    let msgs = drain(&mut rx);
+    assert!(
+        msgs.contains(&AgentMsg::Event {
+            kind: EventKind::ShieldEarned
+        }),
+        "{msgs:?}"
+    );
+    e.step_at(1000);
+    let msgs = drain(&mut rx);
+    let Some(AgentMsg::State { state }) = msgs
+        .iter()
+        .rev()
+        .find(|m| matches!(m, AgentMsg::State { .. }))
+    else {
+        panic!("no state")
+    };
+    assert_eq!(state.shields, 1);
+}

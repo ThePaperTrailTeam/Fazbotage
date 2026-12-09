@@ -139,8 +139,8 @@ fn run_agent(config_path: &Path) -> Result<(), String> {
     let p = platform::start(&cfg)?;
     let runner = make_runner(&cfg);
     println!(
-        "Agent running. Press {} to turn all effects off.",
-        cfg.killswitch_hotkey
+        "Agent running. Press {} to turn all effects off. Press {} to arm a shield.",
+        cfg.killswitch_hotkey, cfg.shield_hotkey
     );
 
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(64);

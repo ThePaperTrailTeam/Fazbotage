@@ -17,6 +17,7 @@ pub mod memory;
 pub mod overlay;
 pub mod platform;
 pub mod runner;
+pub mod shield;
 pub mod state;
 pub mod window_mover;
 #[cfg(windows)]

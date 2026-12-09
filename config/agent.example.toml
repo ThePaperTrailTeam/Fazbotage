@@ -11,6 +11,11 @@ secret = "CHANGE-ME-TO-A-RANDOM-TEXT-OF-32-OR-MORE-CHARACTERS"
 # This hotkey turns all effects off at once. Press it again to turn them on.
 killswitch_hotkey = "Ctrl+Alt+F12"
 
+# This hotkey arms a shield. An armed shield blocks the next sabotage.
+# You earn one shield for each battle that you win.
+shield_hotkey = "Ctrl+Alt+F11"
+shield_max = 3
+
 # The title of the game window. Screen shake moves this window.
 game_window_title = "FNaF World"
 

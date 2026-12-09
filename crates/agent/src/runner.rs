@@ -1,10 +1,14 @@
 //! The runner applies effects, ends them on time, and owns the kill switch.
 
 use fazbotage_protocol::effect::{EffectId, EffectRequest};
-use fazbotage_protocol::message::ResultStatus;
+use fazbotage_protocol::message::{EventKind, ResultStatus};
 
 use crate::clock::Clock;
 use crate::effect::{Ctx, Effect, EffectFactory, Reject};
+use crate::shield::Shields;
+
+/// The default number of shields that the streamer can hold.
+pub const DEFAULT_SHIELD_MAX: u32 = 3;
 
 struct Active {
     req_id: u64,
@@ -19,6 +23,8 @@ pub struct Runner {
     clock: Box<dyn Clock>,
     active: Vec<Active>,
     killswitch: bool,
+    shields: Shields,
+    events: Vec<EventKind>,
 }
 
 impl Runner {
@@ -28,6 +34,8 @@ impl Runner {
             clock,
             active: Vec::new(),
             killswitch: false,
+            shields: Shields::new(DEFAULT_SHIELD_MAX),
+            events: Vec::new(),
         }
     }
 
@@ -47,6 +55,10 @@ impl Runner {
         }
         if let Err(e) = req.validate() {
             return (ResultStatus::Rejected, Some(e.to_string()));
+        }
+        if self.shields.consume() {
+            self.events.push(EventKind::ShieldUsed);
+            return (ResultStatus::Shielded, None);
         }
         let now = self.clock.now_ms();
         if now > expires_at {
@@ -110,6 +122,31 @@ impl Runner {
             ended.push(a.req_id);
         }
         ended
+    }
+
+    pub fn shields(&self) -> &Shields {
+        &self.shields
+    }
+
+    pub fn shields_mut(&mut self) -> &mut Shields {
+        &mut self.shields
+    }
+
+    /// Sets the most shields that the streamer can hold.
+    pub fn set_shield_max(&mut self, max: u32) {
+        self.shields = Shields::new(max);
+    }
+
+    /// Reacts to a game event. A battle won earns a shield.
+    pub fn on_game_event(&mut self, kind: EventKind) {
+        if kind == EventKind::BattleWon && self.shields.earn() {
+            self.events.push(EventKind::ShieldEarned);
+        }
+    }
+
+    /// Returns the events since the last call: shields used and earned.
+    pub fn take_events(&mut self) -> Vec<EventKind> {
+        std::mem::take(&mut self.events)
     }
 
     pub fn killswitch(&self) -> bool {

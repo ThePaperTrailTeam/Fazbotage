@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::clock::{Clock, SystemClock};
 use crate::effect::Ctx;
-use crate::platform::HOTKEY_KILLSWITCH;
+use crate::platform::{HOTKEY_KILLSWITCH, HOTKEY_SHIELD};
 use crate::runner::Runner;
 
 /// A command from the link to the engine.
@@ -94,6 +94,9 @@ impl Engine {
         for req_id in self.runner.tick(&mut self.ctx) {
             let _ = self.out.send(AgentMsg::EffectEnded { req_id });
         }
+        for kind in self.runner.take_events() {
+            let _ = self.out.send(AgentMsg::Event { kind });
+        }
         true
     }
 
@@ -105,11 +108,14 @@ impl Engine {
             self.next_poll = now_ms + POLL_MS;
             for kind in game.poll(now_ms) {
                 let _ = self.out.send(AgentMsg::Event { kind });
+                self.runner.on_game_event(kind);
             }
         }
         if now_ms >= self.next_state {
             self.next_state = now_ms + STATE_MS;
-            let state = game.state.clone();
+            let mut state = game.state.clone();
+            state.shields = self.runner.shields().count();
+            state.shield_armed = self.runner.shields().armed();
             let _ = self.out.send(AgentMsg::State { state });
         }
     }
@@ -122,7 +128,24 @@ impl Engine {
         for index in presses {
             if index == HOTKEY_KILLSWITCH {
                 self.toggle_killswitch();
+            } else if index == HOTKEY_SHIELD {
+                self.arm_shield();
             }
+        }
+    }
+
+    /// Arms a shield for the next sabotage.
+    pub fn arm_shield(&mut self) {
+        let s = self.runner.shields_mut();
+        if s.armed() {
+            println!("A shield is already armed.");
+        } else if s.arm() {
+            println!(
+                "Shield armed. It blocks the next sabotage. {} left in all.",
+                s.count()
+            );
+        } else {
+            println!("No shields. Win a battle to earn one.");
         }
     }
 

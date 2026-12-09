@@ -110,6 +110,10 @@ struct Raw {
     secret: String,
     #[serde(default = "default_killswitch")]
     killswitch_hotkey: String,
+    #[serde(default = "default_shield_hotkey")]
+    shield_hotkey: String,
+    #[serde(default = "default_shield_max")]
+    shield_max: u32,
     #[serde(default = "default_title")]
     game_window_title: String,
     #[serde(default = "default_image")]
@@ -124,6 +128,12 @@ struct Raw {
 
 fn default_killswitch() -> String {
     "Ctrl+Alt+F12".into()
+}
+fn default_shield_hotkey() -> String {
+    "Ctrl+Alt+F11".into()
+}
+fn default_shield_max() -> u32 {
+    3
 }
 fn default_title() -> String {
     "FNaF World".into()
@@ -147,6 +157,10 @@ pub struct AgentConfig {
     pub bot_url: String,
     pub secret: Secret,
     pub killswitch_hotkey: Hotkey,
+    /// This hotkey arms a shield for the next sabotage.
+    pub shield_hotkey: Hotkey,
+    /// The most shields that the streamer can hold.
+    pub shield_max: u32,
     pub game_window_title: String,
     pub jumpscare_image: PathBuf,
     pub jumpscare_sound: PathBuf,
@@ -163,6 +177,8 @@ pub fn load(text: &str) -> Result<AgentConfig, ConfigError> {
     Ok(AgentConfig {
         secret: Secret::from_text(&raw.secret)?,
         killswitch_hotkey: Hotkey::parse(&raw.killswitch_hotkey)?,
+        shield_hotkey: Hotkey::parse(&raw.shield_hotkey)?,
+        shield_max: raw.shield_max,
         bot_url: raw.bot_url,
         game_window_title: raw.game_window_title,
         jumpscare_image: raw.jumpscare_image,

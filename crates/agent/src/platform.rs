@@ -57,6 +57,8 @@ pub fn game_watcher(cfg: &AgentConfig) -> GameWatcher {
 
 /// The index of each hotkey in the hotkey channel.
 pub const HOTKEY_KILLSWITCH: usize = 0;
+/// The index of the shield hotkey.
+pub const HOTKEY_SHIELD: usize = 1;
 
 /// The running platform parts.
 pub struct Platform {
@@ -94,7 +96,11 @@ pub fn start(cfg: &AgentConfig) -> Result<Platform, String> {
 
     let filter = Arc::new(Mutex::new(InputFilter::new()));
     let (hk_tx, hk_rx) = mpsc::channel();
-    let hook = hook_windows::start(filter.clone(), vec![cfg.killswitch_hotkey], hk_tx)?;
+    let hook = hook_windows::start(
+        filter.clone(),
+        vec![cfg.killswitch_hotkey, cfg.shield_hotkey],
+        hk_tx,
+    )?;
 
     let (ov_tx, ov_rx) = mpsc::channel();
     window_windows::start(ov_rx)?;
