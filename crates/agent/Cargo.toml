@@ -7,4 +7,7 @@ publish.workspace = true
 
 [dependencies]
 fazbotage-protocol = { path = "../protocol" }
+serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
+toml = "1.2.3"
+url = "2.5.9"

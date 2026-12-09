@@ -1,0 +1,19 @@
+# Copy this file to config/agent.toml and change the values.
+
+# The bot runs on this PC. The agent refuses any other host.
+bot_url = "ws://127.0.0.1:7878"
+
+# The shared secret. Use the same value in config/bot.toml.
+# It must have at least 32 characters. To make one in PowerShell:
+#   -join ((48..57) + (97..122) | Get-Random -Count 48 | % {[char]$_})
+secret = "CHANGE-ME-TO-A-RANDOM-TEXT-OF-32-OR-MORE-CHARACTERS"
+
+# This hotkey turns all effects off at once. Press it again to turn them on.
+killswitch_hotkey = "Ctrl+Alt+F12"
+
+# The title of the game window. Screen shake moves this window.
+game_window_title = "FNaF World"
+
+# Your own jumpscare files. The project ships no art or sound from the game.
+jumpscare_image = "assets/jumpscare.png"
+jumpscare_sound = "assets/jumpscare.wav"

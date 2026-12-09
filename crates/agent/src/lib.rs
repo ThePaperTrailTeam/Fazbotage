@@ -4,5 +4,6 @@
 //! allowlist. It never runs a command from the network.
 
 pub mod clock;
+pub mod config;
 pub mod effect;
 pub mod runner;
