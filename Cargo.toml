@@ -4,5 +4,5 @@ members = ["crates/protocol", "crates/agent", "crates/bot", "crates/fakegame"]
 
 [workspace.package]
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-or-later"
 publish = false
