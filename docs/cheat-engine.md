@@ -85,7 +85,7 @@ is an offset from the pointer that the step before reads.
 
 The party has 8 slots. The HP of slot 1 is usually 4 bytes after slot 0
 for `i32`, or 8 bytes after for `f64`. Find the HP of slot 1 too. If the
-difference between the two addresses is fixed, write one field for all
+two addresses always have the same difference, write one field for all
 slots:
 
 ```toml
