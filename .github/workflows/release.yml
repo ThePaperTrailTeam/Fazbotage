@@ -5,6 +5,9 @@ name: release
 #
 # Both programs run on the game PC, so the release has one Windows package.
 #
+# The version comes from the tag. The crates in the repository keep their
+# version, because a commit never changes the version.
+#
 # workflow_dispatch lets you prove the whole build without a tag. On a manual
 # run with no tag, everything runs except the step that publishes, and the
 # package stays as a workflow artifact.
@@ -40,20 +43,17 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      - name: Check that the tag matches the crate versions
+      - name: Check that the tag is a version
         if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           tag="${{ inputs.tag }}"
           [ -n "$tag" ] || tag="${GITHUB_REF#refs/tags/}"
-          for crate in agent bot; do
-            packaged=$(sed -n 's/^version = "\(.*\)"$/\1/p' "crates/$crate/Cargo.toml" | head -1)
-            if [ "$tag" != "v$packaged" ]; then
-              echo "tag $tag does not match version $packaged in crates/$crate/Cargo.toml" >&2
-              exit 1
-            fi
-          done
-          echo "tag $tag matches the crate versions"
+          if ! echo "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "tag $tag is not a version such as v1.0.0 or v1.1.0-beta.1" >&2
+            exit 1
+          fi
+          echo "tag $tag is a version"
 
   build:
     name: build for Windows
@@ -68,6 +68,22 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+
+      # A commit never changes the version. The tag gives it, and this step
+      # writes it into the crates of this build only.
+      - name: Take the version from the tag
+        if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="${GITHUB_REF#refs/tags/}"
+          version="${tag#v}"
+          for crate in protocol agent bot fakegame; do
+            sed -i.bak "0,/^version = \".*\"$/s//version = \"$version\"/" "crates/$crate/Cargo.toml"
+            rm "crates/$crate/Cargo.toml.bak"
+            grep -m1 '^version' "crates/$crate/Cargo.toml"
+          done
 
       - name: Test before shipping
         run: cargo test --workspace --release
