@@ -3,6 +3,7 @@
 //! This crate holds the effect allowlist, the parameter bounds and the
 //! messages. Both sides use it, so the allowlist exists in one place.
 
+pub mod auth;
 pub mod effect;
 pub mod message;
 
