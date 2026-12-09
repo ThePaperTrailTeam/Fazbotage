@@ -308,6 +308,154 @@ pub fn to_embed(spec: &crate::state_embed::EmbedSpec) -> serenity::CreateEmbed {
     e
 }
 
+/// Admin commands for the shop.
+#[poise::command(
+    slash_command,
+    guild_only,
+    default_member_permissions = "MANAGE_GUILD",
+    check = "streamer_or_admin",
+    subcommands(
+        "admin_pause",
+        "admin_resume",
+        "admin_cost",
+        "admin_ban",
+        "admin_unban",
+        "admin_give"
+    )
+)]
+pub async fn admin(_ctx: Context<'_>) -> Result<(), Error> {
+    Ok(())
+}
+
+async fn admin_reply(ctx: Context<'_>, text: String, feed: Option<String>) -> Result<(), Error> {
+    if let Some(f) = feed {
+        say(ctx.serenity_context(), ctx.data().feed, f).await;
+    }
+    ctx.send(poise::CreateReply::default().content(text).ephemeral(true))
+        .await?;
+    Ok(())
+}
+
+/// Pauses the shop. Nobody can buy or chip in.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "pause",
+    check = "streamer_or_admin"
+)]
+pub async fn admin_pause(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.data().shop.set_paused(true).await?;
+    admin_reply(
+        ctx,
+        "The shop is paused.".into(),
+        Some("An admin paused the shop.".into()),
+    )
+    .await
+}
+
+/// Opens the shop again.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "resume",
+    check = "streamer_or_admin"
+)]
+pub async fn admin_resume(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.data().shop.set_paused(false).await?;
+    admin_reply(
+        ctx,
+        "The shop is open.".into(),
+        Some("The shop is open again.".into()),
+    )
+    .await
+}
+
+/// Sets the cost of an effect now. Leave the amount out to use economy.toml.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "cost",
+    check = "streamer_or_admin"
+)]
+pub async fn admin_cost(
+    ctx: Context<'_>,
+    #[description = "The effect"] effect: EffectChoice,
+    #[description = "The new cost, 1 to 100000"] amount: Option<i64>,
+) -> Result<(), Error> {
+    let id: EffectId = effect.into();
+    match ctx.data().shop.set_cost(id, amount).await {
+        Ok(()) => {
+            let cost = ctx.data().shop.price(id).unwrap_or(0);
+            admin_reply(
+                ctx,
+                format!("{} now costs {cost}.", id.label()),
+                Some(format!("**{}** now costs {cost} Faz-Tokens.", id.label())),
+            )
+            .await
+        }
+        Err(e) => admin_reply(ctx, e.to_string(), None).await,
+    }
+}
+
+/// Bans a user from the shop.
+#[poise::command(slash_command, guild_only, rename = "ban", check = "streamer_or_admin")]
+pub async fn admin_ban(
+    ctx: Context<'_>,
+    #[description = "The user"] user: serenity::User,
+) -> Result<(), Error> {
+    crate::admin::set_banned(&ctx.data().shop.db, &user.id.to_string(), true).await?;
+    admin_reply(
+        ctx,
+        format!("<@{}> cannot use the shop now.", user.id),
+        None,
+    )
+    .await
+}
+
+/// Lets a banned user use the shop again.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "unban",
+    check = "streamer_or_admin"
+)]
+pub async fn admin_unban(
+    ctx: Context<'_>,
+    #[description = "The user"] user: serenity::User,
+) -> Result<(), Error> {
+    crate::admin::set_banned(&ctx.data().shop.db, &user.id.to_string(), false).await?;
+    admin_reply(ctx, format!("<@{}> can use the shop again.", user.id), None).await
+}
+
+/// Gives Faz-Tokens to a user. A negative amount takes them away.
+#[poise::command(
+    slash_command,
+    guild_only,
+    rename = "give",
+    check = "streamer_or_admin"
+)]
+pub async fn admin_give(
+    ctx: Context<'_>,
+    #[description = "The user"] user: serenity::User,
+    #[description = "The amount. Negative takes tokens away."] amount: i64,
+) -> Result<(), Error> {
+    let now = crate::shop::now_ms() as i64;
+    let after = crate::admin::give(
+        &ctx.data().shop.db,
+        &user.id.to_string(),
+        amount,
+        "admin give",
+        now,
+    )
+    .await?;
+    admin_reply(
+        ctx,
+        format!("<@{}> now has {after} Faz-Tokens.", user.id),
+        None,
+    )
+    .await
+}
+
 /// Pools of Faz-Tokens for ULTIMATE effects.
 #[poise::command(slash_command, guild_only, subcommands("pool_start"))]
 pub async fn pool(_ctx: Context<'_>) -> Result<(), Error> {
@@ -377,7 +525,7 @@ async fn on_pool_button(
     press: &serenity::ComponentInteraction,
     rest: &str,
 ) -> Result<(), Error> {
-    use crate::economy::pool::{PoolState, chip_in, get_pool};
+    use crate::economy::pool::{PoolState, get_pool};
     use crate::shop::PoolFire;
     let mut parts = rest.split(':');
     let (Some(Ok(pool_id)), Some(Ok(amount))) = (
@@ -392,11 +540,12 @@ async fn on_pool_button(
     press.defer_ephemeral(&ctx.http).await?;
     let user = press.user.id;
     let now = crate::shop::now_ms() as i64;
-    let paused = data.shop.state.lock().map(|s| s.paused).unwrap_or(true);
-    let text = if paused {
-        "The shop is paused.".to_string()
-    } else {
-        match chip_in(&data.shop.db, pool_id, &user.to_string(), amount, now).await {
+    let text = {
+        match data
+            .shop
+            .chip_in(pool_id, &user.to_string(), amount, now)
+            .await
+        {
             Ok(PoolState::Open { raised, target }) => {
                 format!("You chipped in. The pool has {raised} of {target}.")
             }

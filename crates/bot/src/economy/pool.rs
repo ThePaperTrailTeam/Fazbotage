@@ -24,6 +24,8 @@ pub enum PoolError {
     NotEnough { need: i64 },
     #[error("you cannot use the shop")]
     Banned,
+    #[error("the shop is paused")]
+    Paused,
     #[error("the amount must be 1 or more")]
     BadAmount,
     #[error("database error: {0}")]

@@ -47,6 +47,9 @@ async fn main() -> anyhow::Result<()> {
     let income_per_minute = economy.income_per_minute;
     let income_pool = pool.clone();
     let shop = Arc::new(Shop::new(link.clone(), pool, economy));
+    shop.load_admin_state()
+        .await
+        .context("cannot load the admin settings")?;
     let feed = serenity::ChannelId::new(cfg.feed_channel_id);
     let guild = serenity::GuildId::new(cfg.guild_id);
     let state_channel = cfg.state_channel_id;
