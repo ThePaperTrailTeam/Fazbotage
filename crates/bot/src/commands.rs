@@ -1,0 +1,200 @@
+//! The Discord commands, the shop buttons and the feed messages.
+
+use std::sync::Arc;
+
+use fazbotage_protocol::effect::{EffectId, Key};
+use fazbotage_protocol::message::ResultStatus;
+use poise::serenity_prelude as serenity;
+
+use crate::shop::{Outcome, Overrides, Shop, build_request, outcome_text};
+
+/// The state that each command can read.
+pub struct Data {
+    pub shop: Arc<Shop>,
+    pub feed: serenity::ChannelId,
+}
+
+pub type Error = anyhow::Error;
+pub type Context<'a> = poise::Context<'a, Data, Error>;
+
+/// The prefix of each shop button ID.
+pub const BUTTON_PREFIX: &str = "fzb:effect:";
+
+#[derive(Debug, Clone, Copy, poise::ChoiceParameter)]
+pub enum EffectChoice {
+    #[name = "Reverse arrows"]
+    ReverseArrows,
+    #[name = "Lock a key"]
+    LockKey,
+    #[name = "Input delay"]
+    InputDelay,
+    #[name = "TV static"]
+    TvStatic,
+    #[name = "Screen shake"]
+    ScreenShake,
+    #[name = "Low battery"]
+    LowBattery,
+    #[name = "Jumpscare"]
+    Jumpscare,
+}
+
+impl From<EffectChoice> for EffectId {
+    fn from(c: EffectChoice) -> EffectId {
+        match c {
+            EffectChoice::ReverseArrows => EffectId::ReverseArrows,
+            EffectChoice::LockKey => EffectId::LockKey,
+            EffectChoice::InputDelay => EffectId::InputDelay,
+            EffectChoice::TvStatic => EffectId::TvStatic,
+            EffectChoice::ScreenShake => EffectId::ScreenShake,
+            EffectChoice::LowBattery => EffectId::LowBattery,
+            EffectChoice::Jumpscare => EffectId::Jumpscare,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, poise::ChoiceParameter)]
+pub enum KeyChoice {
+    Up,
+    Down,
+    Left,
+    Right,
+    W,
+    A,
+    S,
+    D,
+    Enter,
+    Space,
+}
+
+impl From<KeyChoice> for Key {
+    fn from(k: KeyChoice) -> Key {
+        match k {
+            KeyChoice::Up => Key::Up,
+            KeyChoice::Down => Key::Down,
+            KeyChoice::Left => Key::Left,
+            KeyChoice::Right => Key::Right,
+            KeyChoice::W => Key::W,
+            KeyChoice::A => Key::A,
+            KeyChoice::S => Key::S,
+            KeyChoice::D => Key::D,
+            KeyChoice::Enter => Key::Enter,
+            KeyChoice::Space => Key::Space,
+        }
+    }
+}
+
+/// Posts the sabotage shop with one button for each effect.
+#[poise::command(slash_command, guild_only)]
+pub async fn shop(ctx: Context<'_>) -> Result<(), Error> {
+    let buttons: Vec<serenity::CreateButton> = EffectId::all()
+        .iter()
+        .map(|id| {
+            serenity::CreateButton::new(format!("{BUTTON_PREFIX}{}", id.as_str()))
+                .label(id.label())
+                .style(serenity::ButtonStyle::Danger)
+        })
+        .collect();
+    let rows = buttons
+        .chunks(5)
+        .map(|c| serenity::CreateActionRow::Buttons(c.to_vec()))
+        .collect();
+    let reply = poise::CreateReply::default()
+        .content("**Sabotage shop.** Press a button to hit the streamer.")
+        .components(rows);
+    ctx.send(reply).await?;
+    Ok(())
+}
+
+/// Sabotages the run with your own values.
+#[poise::command(slash_command, guild_only)]
+#[allow(clippy::too_many_arguments)]
+pub async fn sabotage(
+    ctx: Context<'_>,
+    #[description = "The effect"] effect: EffectChoice,
+    #[description = "How long, in seconds"] duration_s: Option<u32>,
+    #[description = "The key to lock"] key: Option<KeyChoice>,
+    #[description = "Static strength, 1 to 3"] intensity: Option<u32>,
+    #[description = "Shake strength, 1 to 3"] strength: Option<u32>,
+    #[description = "Input delay in ms, 100 to 800"] delay_ms: Option<u32>,
+) -> Result<(), Error> {
+    let id: EffectId = effect.into();
+    let overrides = Overrides {
+        duration_s,
+        key: key.map(Into::into),
+        intensity,
+        strength,
+        delay_ms,
+    };
+    let req = build_request(id, &overrides);
+    ctx.defer_ephemeral().await?;
+    let user = ctx.author().id;
+    let outcome = ctx.data().shop.purchase(&user.to_string(), req).await;
+    post_feed(ctx.serenity_context(), ctx.data(), user, id, &outcome).await;
+    ctx.send(
+        poise::CreateReply::default()
+            .content(outcome_text(&outcome))
+            .ephemeral(true),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Handles a press of a shop button.
+pub async fn on_button(
+    ctx: &serenity::Context,
+    data: &Data,
+    press: &serenity::ComponentInteraction,
+) -> Result<(), Error> {
+    let Some(name) = press.data.custom_id.strip_prefix(BUTTON_PREFIX) else {
+        return Ok(());
+    };
+    let Ok(id) = name.parse::<EffectId>() else {
+        return Ok(());
+    };
+    press.defer_ephemeral(&ctx.http).await?;
+    let user = press.user.id;
+    let outcome = data
+        .shop
+        .purchase(&user.to_string(), build_request(id, &Overrides::default()))
+        .await;
+    post_feed(ctx, data, user, id, &outcome).await;
+    press
+        .create_followup(
+            &ctx.http,
+            serenity::CreateInteractionResponseFollowup::new()
+                .content(outcome_text(&outcome))
+                .ephemeral(true),
+        )
+        .await?;
+    Ok(())
+}
+
+async fn post_feed(
+    ctx: &serenity::Context,
+    data: &Data,
+    user: serenity::UserId,
+    id: EffectId,
+    outcome: &Outcome,
+) {
+    let text = match outcome {
+        Outcome::Agent(ResultStatus::Applied, _) => format!("<@{user}> used **{}**.", id.label()),
+        Outcome::Agent(ResultStatus::Shielded, _) => {
+            format!(
+                "<@{user}> tried **{}**, but the streamer had a shield.",
+                id.label()
+            )
+        }
+        _ => return,
+    };
+    say(ctx, data.feed, text).await;
+}
+
+/// Posts a feed line. It shows mentions as names but pings nobody.
+pub async fn say(ctx: &serenity::Context, channel: serenity::ChannelId, text: String) {
+    let msg = serenity::CreateMessage::new()
+        .content(text)
+        .allowed_mentions(serenity::CreateAllowedMentions::new());
+    if let Err(e) = channel.send_message(&ctx.http, msg).await {
+        tracing::error!("cannot post to the feed: {e}");
+    }
+}

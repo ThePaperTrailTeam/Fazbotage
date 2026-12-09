@@ -3,4 +3,9 @@
 //! The bot runs the shop in Discord and sends effect requests to the agent
 //! on the game PC over the link.
 
+pub mod commands;
+pub mod config;
+pub mod cooldown;
+pub mod db;
 pub mod link;
+pub mod shop;

@@ -1,0 +1,63 @@
+//! The SQLite store of the bot.
+
+use std::str::FromStr;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+
+/// One logged sabotage.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SabotageRow {
+    pub id: i64,
+    pub user_id: String,
+    pub effect: String,
+    pub params: String,
+    pub status: String,
+    pub created_at: i64,
+}
+
+/// Opens the database, makes the file if it does not exist, and runs the
+/// migrations.
+pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
+    let opts = SqliteConnectOptions::from_str(url)?.create_if_missing(true);
+    // Each connection to ":memory:" is a new database, so use one.
+    let max = if url.contains(":memory:") { 1 } else { 4 };
+    let pool = SqlitePoolOptions::new()
+        .max_connections(max)
+        .connect_with(opts)
+        .await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
+    Ok(pool)
+}
+
+/// Logs one sabotage. Returns the row ID.
+pub async fn record_sabotage(
+    pool: &SqlitePool,
+    user_id: &str,
+    effect: &str,
+    params: &str,
+    status: &str,
+    created_at: i64,
+) -> Result<i64, sqlx::Error> {
+    let res = sqlx::query(
+        "INSERT INTO sabotages (user_id, effect, params, status, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(user_id)
+    .bind(effect)
+    .bind(params)
+    .bind(status)
+    .bind(created_at)
+    .execute(pool)
+    .await?;
+    Ok(res.last_insert_rowid())
+}
+
+/// Returns the newest sabotages first.
+pub async fn recent_sabotages(
+    pool: &SqlitePool,
+    limit: i64,
+) -> Result<Vec<SabotageRow>, sqlx::Error> {
+    sqlx::query_as::<_, SabotageRow>("SELECT * FROM sabotages ORDER BY id DESC LIMIT ?")
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+}

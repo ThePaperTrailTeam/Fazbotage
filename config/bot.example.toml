@@ -1,0 +1,21 @@
+# Copy this file to config/bot.toml and change the values.
+
+# The token of your Discord application bot. Keep it private.
+discord_token = "PASTE-YOUR-BOT-TOKEN-HERE"
+
+# Your server ID and the channel for the public sabotage feed.
+# In Discord, turn on Developer Mode, then right-click to copy an ID.
+guild_id = 0
+feed_channel_id = 0
+
+# The shared secret. Use the same value in config/agent.toml.
+secret = "CHANGE-ME-TO-A-RANDOM-TEXT-OF-32-OR-MORE-CHARACTERS"
+
+# The address for the agent. It must stay on this PC.
+link_addr = "127.0.0.1:7878"
+
+# The time between two sabotages, for all users, in seconds.
+global_cooldown_s = 10
+
+# The SQLite file.
+database_url = "sqlite://fazbotage.db"
